@@ -1713,5 +1713,86 @@ class TestPlatformWebhooks(RelayTestBase):
         self.assertEqual(s.post("/api/admin/platforms/baemin/test-order", json={}).status_code, 403)
 
 
+class TestDatabasePortabilityAndPasswordRotation(RelayTestBase):
+    """PostgreSQL 호환 레이어·환경변수 비밀번호 회전 테스트 (SQLite에서 동작)."""
+
+    def test_sqlite_fallback_when_no_database_url(self):
+        old = os.environ.pop("DATABASE_URL", None)
+        try:
+            self.assertEqual(A.db_backend(), "sqlite")
+            r = self.client().get("/health")
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.get_json()["db"], "ok")
+            self.assertEqual(r.get_json()["dbBackend"], "sqlite")
+        finally:
+            if old is not None:
+                os.environ["DATABASE_URL"] = old
+
+    def test_pg_sql_translation_helpers(self):
+        import dbcompat
+        self.assertEqual(dbcompat.pg_translate_sql("BEGIN IMMEDIATE"), "BEGIN")
+        self.assertEqual(
+            dbcompat.pg_translate_sql("SELECT * FROM users WHERE username=? AND active=1"),
+            "SELECT * FROM users WHERE username=%s AND active=1",
+        )
+        self.assertEqual(
+            dbcompat.pg_translate_sql("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)"),
+            "INSERT INTO settings (key, value) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+        )
+        ddl = dbcompat.schema_for_dialect(A.SCHEMA, "postgres")
+        self.assertNotIn("AUTOINCREMENT", ddl.upper())
+        self.assertIn("SERIAL PRIMARY KEY", ddl)
+        self.assertNotIn(" REAL ", ddl)
+        self.assertIn("DOUBLE PRECISION", ddl)
+        self.assertEqual(dbcompat.schema_for_dialect(A.SCHEMA, "sqlite"), A.SCHEMA)
+        self.assertEqual(dbcompat.normalize_dsn("postgres://u:p@db.example.com/x"),
+                         "postgresql://u:p@db.example.com/x")
+        self.assertIn("sslmode=require", dbcompat.normalize_dsn("postgresql://u:p@db.example.com/x?ssl=true"))
+        self.assertIn("sslmode=require", dbcompat.normalize_dsn("postgresql://u:p@dpg-abc.oregon-postgres.render.com/x"))
+
+    def test_password_rotation_via_env_updates_existing_db(self):
+        # 기존 DB(기본 데모 비밀번호)에서 admin 로그인 성공
+        c = self.client()
+        r = c.post("/api/auth/login", json={"username": "admin", "password": "Admin!2345", "role": "admin"})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("Admin!2345", self.client().get("/admin").get_data(as_text=True))
+        new_pw = "Rotated!Admin-2026"
+        os.environ["RELAY_ADMIN_PASSWORD"] = new_pw
+        try:
+            # 기존 DB에 init_db 재실행(재시작/재배포 시나리오) → 해시가 새 비밀번호로 교체
+            A.init_db(self.db_path)
+            r_old = self.client().post("/api/auth/login", json={"username": "admin", "password": "Admin!2345", "role": "admin"})
+            self.assertEqual(r_old.status_code, 401)
+            r_new = self.client().post("/api/auth/login", json={"username": "admin", "password": new_pw, "role": "admin"})
+            self.assertEqual(r_new.status_code, 200)
+            # 이전 세션은 무효화됨
+            self.assertEqual(c.get("/api/auth/me").get_json()["user"], None)
+            # 운영 비밀번호가 설정되면 데모 안내가 화면에서 숨겨짐
+            html = self.client().get("/admin").get_data(as_text=True)
+            self.assertNotIn("Admin!2345", html)
+            self.assertNotIn("Admin!2345", self.client().get("/").get_data(as_text=True))
+            # 멱등: 다시 실행해도 그대로
+            A.init_db(self.db_path)
+            r_new2 = self.client().post("/api/auth/login", json={"username": "admin", "password": new_pw, "role": "admin"})
+            self.assertEqual(r_new2.status_code, 200)
+        finally:
+            os.environ.pop("RELAY_ADMIN_PASSWORD", None)
+
+    def test_password_env_used_for_fresh_seed(self):
+        os.environ["RELAY_AGENCY_PASSWORD"] = "Fresh!Agency-2026"
+        old_path = A.DB_PATH
+        try:
+            fresh = os.path.join(self.tmpdir, "fresh.db")
+            A.init_db(fresh)
+            A.DB_PATH = fresh
+            r = self.client().post("/api/auth/login", json={"username": "agency1", "password": "Fresh!Agency-2026", "role": "agency"})
+            self.assertEqual(r.status_code, 200)
+            r_old = self.client().post("/api/auth/login", json={"username": "agency1", "password": "Agency!2345", "role": "agency"})
+            self.assertEqual(r_old.status_code, 401)
+        finally:
+            os.environ.pop("RELAY_AGENCY_PASSWORD", None)
+            A.DB_PATH = old_path
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -120,6 +120,7 @@
   <h2>지금 바로 시작하기</h2>
 </section>
 <div class="card card-pad" style="max-width:760px;margin:16px auto 0;text-align:center">
+  {% if DEMO_HINTS_SHOWN %}
   <p style="font-size:14px;color:var(--text-2)">데모 계정으로 각 포털을 즉시 체험해 볼 수 있습니다. (운영 전 반드시 비밀번호를 변경하세요.)</p>
   <div class="grid grid-3" style="margin-top:16px;text-align:left">
     {% for acc in DEMO_ACCOUNTS %}
@@ -130,6 +131,9 @@
     </div>
     {% endfor %}
   </div>
+  {% else %}
+  <p style="font-size:14px;color:var(--text-2)">각 포털은 운영 계정으로 로그인합니다.</p>
+  {% endif %}
   <div class="hero-cta" style="margin-top:20px">
     <a class="btn btn-primary" href="/admin">관리자 센터</a>
     <a class="btn" href="/store">상점 포털</a>

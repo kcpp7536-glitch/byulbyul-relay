@@ -19,11 +19,13 @@
       <div class="form-error"></div>
       <button class="btn btn-primary btn-block btn-lg" type="submit">로그인</button>
     </form>
+    {% if DEMO_HINTS_SHOWN %}
     <div class="demo-box">
       <strong>데모 계정</strong>
       아이디 <code>store1</code> · 비밀번호 <code>Store!2345</code><br>
       <span class="muted">운영 전 반드시 비밀번호를 변경하세요.</span>
     </div>
+    {% endif %}
   </div>
 </section>
 

@@ -11,7 +11,6 @@ import math
 import os
 import re
 import secrets
-import sqlite3
 import time
 import urllib.error
 import urllib.parse
@@ -24,6 +23,8 @@ from flask import (Flask, Response, g, jsonify, make_response, redirect,
                    render_template, request, send_from_directory)
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
+
+import dbcompat
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 KST = timezone(timedelta(hours=9))
@@ -129,6 +130,47 @@ DEMO_ACCOUNTS = [
     {"role": "store", "username": "store1", "password": "Store!2345", "label": "상점 포털"},
     {"role": "agency", "username": "agency1", "password": "Agency!2345", "label": "협력사 포털"},
 ]
+
+# 운영 비밀번호 회전: RELAY_*_PASSWORD 환경변수가 설정돼 있으면
+# 새 DB 시드뿐 아니라 기존 DB(예: PostgreSQL) 계정 해시에도 반영합니다.
+PASSWORD_ENV = (
+    ("admin", "RELAY_ADMIN_PASSWORD"),
+    ("store1", "RELAY_STORE_PASSWORD"),
+    ("agency1", "RELAY_AGENCY_PASSWORD"),
+)
+
+
+def env_passwords_configured():
+    return any((os.environ.get(env_name) or "").strip() for _, env_name in PASSWORD_ENV)
+
+
+def demo_hints_shown():
+    """데모 계정/비밀번호 안내 표시 여부.
+    운영 비밀번호(RELAY_*_PASSWORD)가 하나라도 설정돼 있거나 RELAY_HIDE_DEMO_HINTS=1 이면 숨김."""
+    if os.environ.get("RELAY_HIDE_DEMO_HINTS", "0") == "1":
+        return False
+    return not env_passwords_configured()
+
+
+def sync_env_passwords(conn):
+    """RELAY_*_PASSWORD 환경변수 값으로 기존 DB의 해당 계정 비밀번호를 회전(멱등)."""
+    rotated = []
+    for username, env_name in PASSWORD_ENV:
+        new_pw = (os.environ.get(env_name) or "").strip()
+        if not new_pw:
+            continue
+        row = conn.execute(
+            "SELECT id, password_hash FROM users WHERE username=?", (username,)
+        ).fetchone()
+        if row is None or check_password_hash(row["password_hash"], new_pw):
+            continue
+        conn.execute(
+            "UPDATE users SET password_hash=? WHERE id=?",
+            (generate_password_hash(new_pw, method="scrypt"), row["id"]),
+        )
+        conn.execute("DELETE FROM sessions WHERE user_id=?", (row["id"],))
+        rotated.append(username)
+    return rotated
 
 # ---------------------------------------------------------------------------
 # 오류 타입
@@ -296,16 +338,16 @@ def as_float(value, default=None, minimum=None, maximum=None):
 # ---------------------------------------------------------------------------
 
 
+def db_backend():
+    """현재 DB 백엔드: 'postgres'(DATABASE_URL 설정 시) 또는 'sqlite'."""
+    return "postgres" if dbcompat.is_postgres_url(dbcompat.database_url()) else "sqlite"
+
+
 def connect_db(path=None):
-    conn = sqlite3.connect(path or DB_PATH, timeout=20, isolation_level=None)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys=ON")
-    conn.execute("PRAGMA busy_timeout=20000")
-    try:
-        conn.execute("PRAGMA journal_mode=WAL")
-    except sqlite3.OperationalError:
-        pass
-    return conn
+    """명시 경로 → SQLite, DATABASE_URL 있으면 PostgreSQL, 아니면 SQLite(DB_PATH)."""
+    if not path and dbcompat.is_postgres_url(dbcompat.database_url()):
+        return dbcompat.connect_postgres(dbcompat.database_url())
+    return dbcompat.connect_sqlite(path or DB_PATH)
 
 
 def db():
@@ -316,7 +358,7 @@ def db():
 
 @contextmanager
 def tx(conn):
-    """BEGIN IMMEDIATE 트랜잭션"""
+    """쓰기 트랜잭션 (SQLite: BEGIN IMMEDIATE / PostgreSQL: BEGIN)."""
     conn.execute("BEGIN IMMEDIATE")
     try:
         yield conn
@@ -324,7 +366,7 @@ def tx(conn):
     except BaseException:
         try:
             conn.execute("ROLLBACK")
-        except sqlite3.Error:
+        except dbcompat.DatabaseError:
             pass
         raise
 
@@ -573,24 +615,57 @@ def compute_relay_fee(conn, delivery_fee):
 
 
 def init_db(path=None):
-    target = path or DB_PATH
-    os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
-    conn = connect_db(target)
+    """DB 초기화(스키마·기본값·시드·마이그레이션·비밀번호 동기화).
+
+    - path를 주면 해당 SQLite 파일을 사용합니다(테스트용).
+    - path가 없으면 DATABASE_URL 있으면 PostgreSQL, 없으면 SQLite(DB_PATH).
+    - PostgreSQL은 일시적 연결 실패에 대비해 최대 3회 재시도합니다.
+    """
+    if path:
+        _init_db_once(path)
+        return
+    attempts = 3
+    for i in range(attempts):
+        try:
+            _init_db_once(None)
+            return
+        except dbcompat.OperationalError:
+            if i + 1 >= attempts:
+                raise
+            time.sleep(2)
+
+
+def _init_db_once(path=None):
+    if path:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        conn = dbcompat.connect_sqlite(path)
+    else:
+        if db_backend() == "sqlite":
+            os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
+        conn = connect_db()
     try:
-        conn.executescript(SCHEMA)
+        conn.executescript(dbcompat.schema_for_dialect(SCHEMA, conn.dialect))
         with tx(conn):
             for k, v in DEFAULT_SETTINGS.items():
-                conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
-            conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('internal_secret', ?)", (secrets.token_hex(32),))
+                conn.execute(
+                    "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING",
+                    (k, v),
+                )
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES ('internal_secret', ?) ON CONFLICT (key) DO NOTHING",
+                (secrets.token_hex(32),),
+            )
             count = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
             if count == 0:
                 seed_demo(conn)
             # 기존 DB 마이그레이션(컬럼 없으면 추가)
-            cols = {r["name"] for r in conn.execute("PRAGMA table_info(orders)").fetchall()}
+            cols = dbcompat.table_columns(conn, "orders")
             if "items_amount" not in cols:
                 conn.execute("ALTER TABLE orders ADD COLUMN items_amount INTEGER NOT NULL DEFAULT 0")
             if "items_summary" not in cols:
                 conn.execute("ALTER TABLE orders ADD COLUMN items_summary TEXT NOT NULL DEFAULT ''")
+            # 환경변수(RELAY_*_PASSWORD)가 있으면 기존 계정에도 반영(운영 비밀번호 회전)
+            sync_env_passwords(conn)
     finally:
         conn.close()
 
@@ -633,13 +708,13 @@ def seed_demo(conn):
          "", 0, "표준 Webhook 어댑터 — 제휴 API 키 입력 시 연동 전환"),
     ]
     agency_ids = {}
-    for idx, (code, name, atype, district, min_fee, phone, connected, note) in enumerate(agencies_seed, start=1):
+    for (code, name, atype, district, min_fee, phone, connected, note) in agencies_seed:
         cur = conn.execute(
             """INSERT INTO agencies (code, name, adapter_type, district, min_fee, phone, connected, active, is_demo, note, created_at, updated_at)
                VALUES (?,?,?,?,?,?,?,1,1,?,?,?)""",
             (code, name, atype, district, min_fee, phone, connected, note, now, now),
         )
-        agency_ids[code] = idx  # 방금 삽입한 협력사 ID (시드 순서 = AUTOINCREMENT 순)
+        agency_ids[code] = cur.lastrowid  # 방금 삽입한 협력사 ID
 
     # 라우팅 규칙: 상점별 주/예비 협력사
     rules = [
@@ -917,7 +992,7 @@ def authenticate_api_key(conn):
     # 만료 등은 없음. last_used_at 갱신
     try:
         conn.execute("UPDATE api_keys SET last_used_at=? WHERE id=?", (iso(), row["id"]))
-    except sqlite3.Error:
+    except dbcompat.DatabaseError:
         pass
     return row
 
@@ -1419,7 +1494,7 @@ def sweep_timeouts(conn=None):
                               f"응답 시간 초과({timeout}초) → 다음 협력사 자동 전환")
                     offer_next(conn, cur["id"], source="system", reason="응답 시간 초과")
                 changed += 1
-    except sqlite3.OperationalError:
+    except dbcompat.OperationalError:
         # 동시 요청으로 인한 잠금 충돌은 다음 요청에서 재시도
         pass
     finally:
@@ -1586,7 +1661,7 @@ def close_db(_exc):
     if conn is not None:
         try:
             conn.close()
-        except sqlite3.Error:
+        except dbcompat.DatabaseError:
             pass
 
 
@@ -1625,6 +1700,7 @@ def inject_globals():
         "APP_VERSION": APP_VERSION,
         "BUSINESS": BUSINESS,
         "DEMO_ACCOUNTS": DEMO_ACCOUNTS,
+        "DEMO_HINTS_SHOWN": demo_hints_shown(),
     }
 
 
@@ -1735,9 +1811,10 @@ def health():
         conn = db()
         conn.execute("SELECT 1").fetchone()
         return jsonify({"status": "ok", "service": "byulbyul-relay", "version": APP_VERSION,
-                        "db": "ok", "time": iso()}), 200
+                        "db": "ok", "dbBackend": db_backend(), "time": iso()}), 200
     except Exception:  # noqa: BLE001
-        return jsonify({"status": "error", "service": "byulbyul-relay", "db": "error", "time": iso()}), 503
+        return jsonify({"status": "error", "service": "byulbyul-relay", "db": "error",
+                        "dbBackend": db_backend(), "time": iso()}), 503
 
 
 # ---------------------------------------------------------------------------
@@ -2065,7 +2142,7 @@ def api_v1_create_order():
         with tx(conn):
             order, replay = create_order(conn, key["store_id"], data, source="api",
                                          created_by=f"api:{key['key_prefix']}")
-    except sqlite3.IntegrityError:
+    except dbcompat.IntegrityError:
         # 동시 중복 요청: 기존 주문 반환
         agency_oid = clean_str(data.get("orderAgencyOrderId") or data.get("order_agency_order_id"), 120)
         existing = conn.execute(

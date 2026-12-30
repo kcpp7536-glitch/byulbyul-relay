@@ -1,7 +1,7 @@
 # 🔁 별별딜리버리 서울용산본부 (팀브로) — 콜 중계 허브 (BYEOLBYEOL DELIVERY RELAY HUB)
 
 상점(주문채널)과 배달대행사(협력사)를 하나로 잇는 **배달·퀵서비스 콜 자동 중계 허브**입니다.
-Flask + SQLite + 표준 REST API(`/api/v1`) + 어댑터/HMAC 웹훅 + PWA(모바일 앱 설치 가능)로 구성되어 있습니다.
+Flask + SQLite/PostgreSQL(`DATABASE_URL`) + 표준 REST API(`/api/v1`) + 어댑터/HMAC 웹훅 + PWA(모바일 앱 설치 가능)로 구성되어 있습니다.
 **PC 버전 · 모바일 버전 · PWA(안드로이드 앱 패키징 대비)** 를 모두 지원합니다.
 
 | 역할 | 경로 | 설명 |
@@ -30,7 +30,8 @@ Flask + SQLite + 표준 REST API(`/api/v1`) + 어댑터/HMAC 웹훅 + PWA(모바
 | 상점 | `store1` | `Store!2345` |
 | 협력사 | `agency1` | `Agency!2345` (자체라이더(별별딜리버리) · 연동됨) |
 
-> ⚠️ 데모 계정 비밀번호는 소스에 기본값으로 들어 있습니다. 실제 운영 전 반드시 환경변수(`RELAY_ADMIN_PASSWORD`, `RELAY_STORE_PASSWORD`, `RELAY_AGENCY_PASSWORD`)로 교체하거나 비밀번호를 변경하세요.
+> ⚠️ 데모 계정 비밀번호는 소스에 기본값으로 들어 있습니다. 실제 운영 전 반드시 환경변수(`RELAY_ADMIN_PASSWORD`, `RELAY_STORE_PASSWORD`, `RELAY_AGENCY_PASSWORD`)로 교체하세요.
+> 환경변수가 하나라도 설정되면 **기존 DB(재시작/재배포)의 해당 계정 해시도 자동으로 새 비밀번호로 회전**되고(멱등), 기존 로그인 세션은 무효화되며, 로그인 화면의 데모 비밀번호 안내가 자동으로 숨겨집니다.
 
 시드 데이터:
 - 상점 3곳: `store1` 별별분식 서대문점(서대문구), `store2` 마포 골목식당(마포구), `store3` 용산 치킨랩(용산구)
@@ -136,7 +137,7 @@ Flask + SQLite + 표준 REST API(`/api/v1`) + 어댑터/HMAC 웹훅 + PWA(모바
 - 플랫폼 시크릿: 해시 + 내부 시크릿 기반 XOR 난독화 저장, 응답은 마스크만
 - 로그인 브루트포스 제한(계정 5회/10분, IP 30회/10분 → 429)
 - 보안 헤더: CSP(`script-src 'self'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, HTTPS 시 HSTS
-- SQLite 트랜잭션: `BEGIN IMMEDIATE` + 파라미터 바인딩, 입력 길이·형식 검증
+- SQLite 트랜잭션: `BEGIN IMMEDIATE` + 파라미터 바인딩, 입력 길이·형식 검증 / PostgreSQL(`DATABASE_URL`)도 동일한 트랜잭션 경계(`BEGIN`~`COMMIT`)로 동작
 - 개인정보처리방침 `/privacy`: 별별딜리버리(대표 전현철·120-26-01787·010-7536-5943·kcpp7536@gmail.com·서울특별시 서대문구) — 상세 주소(도로명·호수)는 노출하지 않음
 
 ---
@@ -152,17 +153,27 @@ gunicorn --workers 1 --threads 8 --timeout 120 app:app
 ```
 
 ```bash
-python3 tests/test_app.py         # 183개 자동 테스트 (unittest, 약 50초)
+python3 tests/test_app.py         # 187개 자동 테스트 (unittest, 약 80초)
 ```
-테스트 범위: 공개 페이지·PWA·보안 헤더(26), 인증·RBAC·CSRF·rate limit(20), 관리자 상점·협력사·라우팅·설정·API키(23), 표준 API v1·이벤트·시뮬레이터(40), 자동 라우팅·폴백·타임아웃·포털 흐름(31), 아웃바운드 HMAC 웹훅·재시도(10), 배달플랫폼 웹훅 4종·정규화·멱등성·테스트 주문(31)
+테스트 범위: 공개 페이지·PWA·보안 헤더(26), 인증·RBAC·CSRF·rate limit(20), 관리자 상점·협력사·라우팅·설정·API키(23), 표준 API v1·이벤트·시뮬레이터(40), 자동 라우팅·폴백·타임아웃·포털 흐름(31), 아웃바운드 HMAC 웹훅·재시도(10), 배달플랫폼 웹훅 4종·정규화·멱등성·테스트 주문(31), PostgreSQL 변환·비밀번호 회전(6)
 
 ### 환경변수
 | 변수 | 기본값 | 설명 |
 |---|---|---|
-| `RELAY_DB_PATH` | `data/relay.db` | SQLite 경로 (Render 무료는 임시 디스크) |
-| `RELAY_ADMIN_PASSWORD` / `RELAY_STORE_PASSWORD` / `RELAY_AGENCY_PASSWORD` | `Admin!2345` / `Store!2345` / `Agency!2345` | 최초 시드 비밀번호 |
+| `DATABASE_URL` | (없음) | **PostgreSQL 접속 URL** (`postgres://` 또는 `postgresql://`). 설정하면 SQLite 대신 PostgreSQL을 사용하고 스키마·시드·마이그레이션을 자동 적용합니다. 비어 있으면 아래 SQLite로 동작합니다. |
+| `RELAY_DB_PATH` | `data/relay.db` | SQLite 경로 (`DATABASE_URL` 미설정 시. Render 무료는 임시 디스크) |
+| `RELAY_ADMIN_PASSWORD` / `RELAY_STORE_PASSWORD` / `RELAY_AGENCY_PASSWORD` | `Admin!2345` / `Store!2345` / `Agency!2345` | 해당 계정의 운영 비밀번호. 새 DB 시드에 쓰이고, **이미 운영 중인 DB에서도** 값이 다르면 재시작 시 해시를 교체(회전)하고 기존 세션을 무효화합니다. |
+| `RELAY_HIDE_DEMO_HINTS` | `0` | `1`이면 로그인 화면·포털의 데모 계정 안내를 숨깁니다(`RELAY_*_PASSWORD`가 하나라도 설정돼 있으면 자동 숨김). |
 | `RELAY_COOKIE_SECURE` | 자동(HTTPS 시 1) | 세션 쿠키 Secure 속성 강제 |
 | `PORT` | `5000` | 로컬 실행 포트 |
+
+### PostgreSQL 전환 방법
+1. Render(또는 Neon·Supabase)에서 PostgreSQL 인스턴스를 만들고 접속 URL을 복사합니다.
+2. Render 서비스 `byulbyul-relay` → Environment에 `DATABASE_URL`을 추가하고 저장(자동 재배포)합니다.
+3. 첫 기동 시 스키마·기본 설정·데모 시드가 자동 생성됩니다. 이후 `/health`의 `dbBackend`가 `"postgres"`이면 전환이 완료된 것입니다.
+4. 이전 SQLite 데이터는 Render 무료 플랜에서 재시작 시 초기화되므로 이전할 데이터가 없습니다(자체 서버에서 SQLite 파일을 쓰고 있었다면 별도 이전 필요).
+
+> 참고: Render Free PostgreSQL은 워크스페이스당 1개·1GB·**생성 30일 후 만료**(만료 후 14일 유료 업그레이드 유예, 이후 삭제, 백업 없음). 계속 무료로 장기 운영하려면 Neon(무료: 프로젝트당 0.5GB 저장·100 CU-hours/월, 미사용 시 스케일 투 제로) 또는 Supabase(무료: 500MB, 1주 비활동 시 일시정지)를 고려하세요. 위 코드 세 곳 모두 같은 `DATABASE_URL`로 동작합니다.
 
 ---
 
@@ -171,7 +182,8 @@ python3 tests/test_app.py         # 183개 자동 테스트 (unittest, 약 50초
 ```
 byulbyul-relay/
 ├─ app.py                 # Flask 백엔드 (라우팅·API·웹훅·관리자·PWA 라우트)
-├─ requirements.txt       # flask, gunicorn
+├─ dbcompat.py            # DB 호환 레이어 (SQLite 기본 / DATABASE_URL 시 PostgreSQL)
+├─ requirements.txt       # flask, gunicorn, psycopg[binary]
 ├─ Procfile / render.yaml # Render 무료 배포 설정
 ├─ templates/             # base, portal, admin, store, agency, api_docs, privacy, not_found
 ├─ static/
@@ -179,16 +191,16 @@ byulbyul-relay/
 │  ├─ js/                 # theme, common, portal, admin, store, agency
 │  ├─ sw.js               # PWA 서비스 워커
 │  └─ img/                # logo.png(1024), logo-192/512, favicon, apple-touch-icon
-└─ tests/test_app.py      # 자동 테스트 183개
+└─ tests/test_app.py      # 자동 테스트 187개
 ```
 
 ---
 
 ## 7. 정직한 한계 · 운영 전 확인 사항
 
-1. **Render 무료 플랜의 임시(ephemeral) SQLite**: 재배포·재시작 시 DB가 초기 시드 상태로 되돌아갑니다. 실제 운영 전 PostgreSQL 등 영구 DB로 전환이 필요합니다.
+1. **Render 무료 플랜의 임시(ephemeral) SQLite**: 재배포·재시작 시 DB가 초기 시드 상태로 되돌아갑니다. `DATABASE_URL`(PostgreSQL)을 설정하면 영구 저장소로 바로 전환됩니다. Render Free PostgreSQL은 30일 만료 제한이 있으므로 장기 운영은 Neon·Supabase 무료 티어 또는 유료 업그레이드를 검토하세요.
 2. **외부 협력사 연동**: 바로고(고릴라 규격)·생각대로·부릉·딜리온은 실제 제휴 API 주소·키를 관리자 센터에서 입력하기 전까지 **테스트/미연동** 상태입니다. 실제 상용 연동에는 각 대행사와의 공식 계약·API 규격 확인이 필요합니다.
 3. **배달플랫폼 4사 연동**: 배달의민족·쿠팡이츠·요기요·땡겨요는 공식 제휴 API 계약·파트너 키 승인 전까지 **테스트/미연동 (공식 제휴 API 키 필요)** 상태입니다. 인바운드 웹훅 규격·정규화·서명 검증·샌드박스 테스트 주문은 구현되어 있습니다.
-4. **데모 비밀번호**: 기본 계정 비밀번호는 문서에 공개된 데모 값입니다. 운영 전 반드시 교체하세요.
+4. **데모 비밀번호**: 기본 계정 비밀번호는 문서에 공개된 데모 값입니다. 운영 전 반드시 교체하세요. `RELAY_*_PASSWORD` 환경변수를 설정하면 재시작 시 기존 DB 계정도 자동 회전되며(세션 무효화·데모 안내 숨김), 새 DB 시드에도 적용됩니다.
 5. **플랫폼 시크릿 보관**: DB에 XOR 난독화 + 해시로 저장하며, KMS 수준의 키 관리가 필요하면 운영 환경에서 별도 시크릿 매니저로 이전하세요.
 6. **푸시 알림·실시간 소켓**: 현재 관제 보드는 4~5초 폴링 자동 갱신 방식입니다. 웹소켓/SSE·모바일 푸시는 추후 확장 항목입니다.
