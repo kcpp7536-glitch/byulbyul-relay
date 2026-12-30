@@ -1,0 +1,25 @@
+name: bootstrap-files
+on:
+  push:
+    paths:
+      - '.github/workflows/bootstrap-files.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import source bundle
+        run: |
+          curl -fsSL -o /tmp/bundle.zip "https://tmpfiles.org/dl/1798622937.7ff8c5ba5ab9bce5/wfehwYAMwvyv/byulbyul-relay.zip"
+          mkdir -p /tmp/bundle
+          unzip -q -o /tmp/bundle.zip -d /tmp/bundle
+          cp -a /tmp/bundle/byulbyul-relay/. .
+          rm -f .github/workflows/bootstrap-files.yml
+          git config user.name "kcpp7536-glitch"
+          git config user.email "kcpp7536@gmail.com"
+          git add -A
+          git commit -m "Add assetlinks.json for kr.byulbyul.relay TWA Digital Asset Links"
+          git push
