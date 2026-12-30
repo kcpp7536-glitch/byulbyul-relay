@@ -1777,6 +1777,9 @@ class TestDatabasePortabilityAndPasswordRotation(RelayTestBase):
             self.assertEqual(r_new2.status_code, 200)
         finally:
             os.environ.pop("RELAY_ADMIN_PASSWORD", None)
+        # 환경변수를 나중에 지워도 회전된 DB에서는 데모 안내를 다시 보여주지 않음
+        A.init_db(self.db_path)
+        self.assertNotIn("Admin!2345", self.client().get("/admin").get_data(as_text=True))
 
     def test_password_env_used_for_fresh_seed(self):
         os.environ["RELAY_AGENCY_PASSWORD"] = "Fresh!Agency-2026"

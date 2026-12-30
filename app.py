@@ -144,21 +144,28 @@ def env_passwords_configured():
     return any((os.environ.get(env_name) or "").strip() for _, env_name in PASSWORD_ENV)
 
 
+_DEMO_HINTS_HIDDEN_IN_DB = False
+
+
 def demo_hints_shown():
     """데모 계정/비밀번호 안내 표시 여부.
-    운영 비밀번호(RELAY_*_PASSWORD)가 하나라도 설정돼 있거나 RELAY_HIDE_DEMO_HINTS=1 이면 숨김."""
+    운영 비밀번호(RELAY_*_PASSWORD)가 하나라도 설정됐거나, 한 번이라도 회전된 DB면 숨김."""
     if os.environ.get("RELAY_HIDE_DEMO_HINTS", "0") == "1":
         return False
-    return not env_passwords_configured()
+    if env_passwords_configured():
+        return False
+    return not _DEMO_HINTS_HIDDEN_IN_DB
 
 
 def sync_env_passwords(conn):
     """RELAY_*_PASSWORD 환경변수 값으로 기존 DB의 해당 계정 비밀번호를 회전(멱등)."""
     rotated = []
+    configured = False
     for username, env_name in PASSWORD_ENV:
         new_pw = (os.environ.get(env_name) or "").strip()
         if not new_pw:
             continue
+        configured = True
         row = conn.execute(
             "SELECT id, password_hash FROM users WHERE username=?", (username,)
         ).fetchone()
@@ -170,6 +177,12 @@ def sync_env_passwords(conn):
         )
         conn.execute("DELETE FROM sessions WHERE user_id=?", (row["id"],))
         rotated.append(username)
+    if configured:
+        # 한 번 운영 비밀번호로 회전된 DB라면 환경변수를 나중에 지워도 데모 안내를 다시 보여주지 않음
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES ('demo_hints_hidden', '1') "
+            "ON CONFLICT (key) DO UPDATE SET value=excluded.value"
+        )
     return rotated
 
 # ---------------------------------------------------------------------------
@@ -666,6 +679,12 @@ def _init_db_once(path=None):
                 conn.execute("ALTER TABLE orders ADD COLUMN items_summary TEXT NOT NULL DEFAULT ''")
             # 환경변수(RELAY_*_PASSWORD)가 있으면 기존 계정에도 반영(운영 비밀번호 회전)
             sync_env_passwords(conn)
+            # 이 DB가 운영 비밀번호로 회전된 이력이 있는지 기록 확인(데모 안내 숨김용)
+            hint_row = conn.execute(
+                "SELECT value FROM settings WHERE key='demo_hints_hidden'"
+            ).fetchone()
+            global _DEMO_HINTS_HIDDEN_IN_DB
+            _DEMO_HINTS_HIDDEN_IN_DB = bool(hint_row and hint_row["value"] == "1")
     finally:
         conn.close()
 
