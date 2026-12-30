@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block title %}협력사 포털 · {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+<section id="agencyLogin" class="auth-wrap" hidden>
+  <div class="auth-card">
+    <img class="auth-logo" src="/static/img/logo-192.png" alt="별별딜리버리">
+    <h2>협력사 포털 로그인</h2>
+    <p class="auth-sub">별별딜리버리 서울용산본부 (팀브로) · 배차 요청을 수락·거절하고 픽업·배달완료 상태를 처리하세요.</p>
+    <form id="agencyLoginForm" autocomplete="off">
+      <div class="field">
+        <label for="agencyUsername">협력사 아이디</label>
+        <input class="input" id="agencyUsername" name="username" type="text" placeholder="agency1" required>
+      </div>
+      <div class="field">
+        <label for="agencyPassword">비밀번호</label>
+        <input class="input" id="agencyPassword" name="password" type="password" placeholder="••••••••" required>
+      </div>
+      <div class="form-error"></div>
+      <button class="btn btn-primary btn-block btn-lg" type="submit">로그인</button>
+    </form>
+    <div class="demo-box">
+      <strong>데모 계정</strong>
+      아이디 <code>agency1</code> · 비밀번호 <code>Agency!2345</code><br>
+      <span class="muted">자체라이더(별별딜리버리) 협력사 계정입니다.</span>
+    </div>
+  </div>
+</section>
+
+<section id="agencyApp" class="app-shell" hidden>
+  <div class="app-head">
+    <div>
+      <h1>협력사 포털</h1>
+      <div class="sub">배차 요청 수락 → 픽업 → 배달완료. 거절 시 다음 협력사로 자동 전환됩니다.</div>
+    </div>
+    <div class="who">
+      <span class="chip brand" id="agNameChip">-</span>
+      <span class="chip" id="agCodeChip">-</span>
+      <span class="chip" id="agAdapterChip">-</span>
+      <span class="chip" id="agConnChip">-</span>
+      <button class="btn btn-sm" type="button" id="agLogout">로그아웃</button>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi"><div class="k">배차 요청</div><div class="v" id="agKpiOffered">0</div><div class="s">응답 대기 중</div></div>
+    <div class="kpi"><div class="k">진행 중</div><div class="v" id="agKpiActive">0</div><div class="s">배차완료 · 픽업</div></div>
+    <div class="kpi"><div class="k">내 완료</div><div class="v" id="agKpiDone">0</div><div class="s">배달완료 건</div></div>
+    <div class="kpi"><div class="k">내 거절 · 시간초과</div><div class="v" id="agKpiRej">0</div><div class="s">자동 전환된 건</div></div>
+  </div>
+
+  <div id="agencyTabs">
+    <nav class="tabs" role="tablist">
+      <button class="tab on" type="button" data-tab="offered">배차 요청 <span class="cnt" id="agCntOffered" hidden>0</span></button>
+      <button class="tab" type="button" data-tab="active">진행 중</button>
+      <button class="tab" type="button" data-tab="history">완료 · 이력</button>
+      <button class="tab" type="button" data-tab="settings">웹훅 · API</button>
+    </nav>
+
+    <div class="tab-panel" data-panel="offered" style="margin-top:16px">
+      <div class="row-between" style="margin-bottom:12px">
+        <span class="small muted">응답 시간이 지나면 다음 협력사로 자동 전환됩니다.</span>
+        <div class="row">
+          <span class="chip live">자동 갱신</span>
+          <button class="btn btn-sm" type="button" id="agRefreshBtn">↻ 새로고침</button>
+        </div>
+      </div>
+      <div id="agencyOffered"><div class="card table-empty">불러오는 중…</div></div>
+    </div>
+
+    <div class="tab-panel" data-panel="active" style="margin-top:16px" hidden>
+      <div id="agencyActive"><div class="card table-empty">불러오는 중…</div></div>
+    </div>
+
+    <div class="tab-panel" data-panel="history" style="margin-top:16px" hidden>
+      <div id="agencyHistory"><div class="card table-empty">불러오는 중…</div></div>
+    </div>
+
+    <div class="tab-panel" data-panel="settings" style="margin-top:16px" hidden>
+      <div class="stack">
+        <div class="card">
+          <div class="card-head"><h3>아웃바운드 웹훅</h3><span class="chip" id="agWebhookStatus">URL 미설정</span></div>
+          <div class="card-body">
+            <p class="small muted" style="margin-bottom:12px">배차 요청(<code class="inline">order.offered</code>)과 취소(<code class="inline">order.canceled</code>) 이벤트를 이 URL로 JSON POST 전송합니다. 모든 요청에는 <code class="inline">X-Relay-Signature: sha256=HMAC-SHA256(본문, 웹훅 시크릿)</code> 헤더가 붙습니다.</p>
+            <div class="field">
+              <label for="agWebhookUrl">웹훅 수신 URL</label>
+              <div class="row" style="flex-wrap:nowrap">
+                <input class="input" id="agWebhookUrl" type="url" placeholder="https://your-server.example.com/relay/webhook" style="flex:1">
+                <button class="btn btn-primary" type="button" id="agWebhookSave">저장</button>
+              </div>
+              <span class="hint">URL을 비우고 저장하면 미연동(테스트) 상태로 기록만 남습니다.</span>
+            </div>
+            <hr class="divider">
+            <div class="row-between">
+              <div>
+                <div style="font-weight:700;font-size:13.5px">웹훅 시크릿</div>
+                <div class="small muted" id="agSecretState">미발급</div>
+              </div>
+              <button class="btn" type="button" id="agSecretBtn">시크릿 발급 / 재발급</button>
+            </div>
+            <div class="secret-reveal" id="agSecretReveal" hidden>
+              <strong>⚠️ 이 시크릿은 지금 한 번만 표시됩니다.</strong> 안전한 곳에 보관하세요. 재발급하면 기존 시크릿은 무효화됩니다.
+              <code class="key" id="agSecretValue"></code>
+              <button class="btn btn-sm" type="button" id="agSecretCopy">복사</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>협력사 API 키</h3><button class="btn btn-sm btn-primary" type="button" id="agKeyIssueBtn">API 키 발급 / 재발급</button></div>
+          <div class="card-body">
+            <p class="small muted" style="margin-bottom:10px">상태 콜백(<code class="inline">POST /api/v1/orders/{order_id}/events</code>)과 시뮬레이터에서 <code class="inline">X-API-Key</code> 헤더로 사용합니다. 발급 시 1회만 표시되며 서버에는 해시만 저장됩니다.</p>
+            <div class="secret-reveal" id="agKeyReveal" hidden>
+              <strong>⚠️ 이 API 키는 지금 한 번만 표시됩니다.</strong>
+              <code class="key" id="agKeyValue"></code>
+              <button class="btn btn-sm" type="button" id="agKeyCopy">복사</button>
+            </div>
+            <div class="table-wrap"><table class="table" id="agKeyTable">
+              <thead><tr><th>라벨</th><th>키 접두사</th><th>상태</th><th>발급 시각</th><th>마지막 사용</th><th></th></tr></thead>
+              <tbody><tr><td colspan="6" class="table-empty">불러오는 중…</td></tr></tbody>
+            </table></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>수신 API 페이로드 예시</h3><a class="btn btn-sm" href="/api-docs">API 문서 →</a></div>
+          <div class="card-body">
+            <p class="small muted" style="margin-bottom:8px"><strong>1) 아웃바운드 웹훅(<code class="inline">order.offered</code>) 수신 예시</strong></p>
+            <div class="code-block"><button type="button" class="copy-btn">복사</button>POST /your/webhook
+Content-Type: application/json
+X-Relay-Event: order.offered
+X-Relay-Order-Id: RLY-261230-0001
+X-Relay-Signature: sha256=9f2c...
+
+{
+  "event": "order.offered",
+  "orderId": "RLY-261230-0001",
+  "orderAgencyOrderId": "BAEMIN-20261230-0001",
+  "status": "OFFERED",
+  "store": {"code": "store1", "name": "별별분식 서대문점", "district": "서대문구"},
+  "channel": "baemin",
+  "pickup": {"address": "서울 서대문구 연세로 10", "detail": "1층", "contact": "010-1111-2222"},
+  "drop": {"address": "서울 마포구 월드컵북로 400", "detail": "101동 1503호", "contact": "010-3333-4444"},
+  "deliveryFee": 10400,
+  "relayFee": 1040,
+  "paymentMethod": "prepaid",
+  "distanceKm": 2.4,
+  "memo": "문 앞에 두고 벨",
+  "attemptCount": 1
+}</div>
+            <p class="small muted" style="margin:14px 0 8px"><strong>2) 상태 콜백 전송 예시 (<code class="inline">events</code>)</strong></p>
+            <div class="code-block"><button type="button" class="copy-btn">복사</button>curl -X POST https://byulbyul-relay.onrender.com/api/v1/orders/RLY-261230-0001/events \
+  -H 'Content-Type: application/json' \
+  -H 'X-API-Key: bbr_ak_...' \
+  -d '{"event": "DISPATCHED", "message": "기사 배정 완료"}'
+
+# 또는 웹훅 시크릿으로 HMAC 서명 인증
+curl -X POST https://byulbyul-relay.onrender.com/api/v1/orders/RLY-261230-0001/events \
+  -H 'Content-Type: application/json' \
+  -H 'X-Relay-Signature: sha256=<hex(HMAC-SHA256(body, 시크릿))>' \
+  -d '{"agencyCode": "bbdl", "event": "PICKED_UP"}'</div>
+            <p class="small muted" style="margin-top:10px">지원 이벤트: <code class="inline">DISPATCHED</code> → <code class="inline">PICKED_UP</code> → <code class="inline">COMPLETED</code> / <code class="inline">REJECTED</code>(자동 전환) / <code class="inline">CANCELED</code></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/agency.js?v=1"></script>
+{% endblock %}

@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "kr.byulbyul.relay",
+      "sha256_cert_fingerprints": ["<PWABuilder 서명 완료 후 SHA-256 지문으로 교체>"]
+    }
+  }
+]

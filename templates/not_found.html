@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}페이지를 찾을 수 없습니다 · {{ APP_NAME }}{% endblock %}
+{% block content %}
+<div class="card card-pad" style="max-width:560px;margin:60px auto;text-align:center">
+  <div style="font-size:44px">🧭</div>
+  <h1 style="font-size:24px;font-weight:850;margin-top:10px">404 · 페이지를 찾을 수 없습니다</h1>
+  <p class="muted" style="margin-top:8px">주소를 확인하시거나 아래에서 원하는 화면으로 이동해 주세요.</p>
+  <div class="hero-cta" style="margin-top:18px">
+    <a class="btn btn-primary" href="/">포털로</a>
+    <a class="btn" href="/admin">관리자</a>
+    <a class="btn" href="/store">상점</a>
+    <a class="btn" href="/agency">협력사</a>
+  </div>
+</div>
+{% endblock %}

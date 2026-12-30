@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% block title %}상점 포털 · {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+<section id="storeLogin" class="auth-wrap" hidden>
+  <div class="auth-card">
+    <img class="auth-logo" src="/static/img/logo-192.png" alt="별별딜리버리">
+    <h2>상점 포털 로그인</h2>
+    <p class="auth-sub">별별딜리버리 서울용산본부 (팀브로) · 배달 콜을 접수하고 실시간 배차·픽업·완료 상태를 확인하세요.</p>
+    <form id="storeLoginForm" autocomplete="off">
+      <div class="field">
+        <label for="storeUsername">상점 아이디</label>
+        <input class="input" id="storeUsername" name="username" type="text" placeholder="store1" required>
+      </div>
+      <div class="field">
+        <label for="storePassword">비밀번호</label>
+        <input class="input" id="storePassword" name="password" type="password" placeholder="••••••••" required>
+      </div>
+      <div class="form-error"></div>
+      <button class="btn btn-primary btn-block btn-lg" type="submit">로그인</button>
+    </form>
+    <div class="demo-box">
+      <strong>데모 계정</strong>
+      아이디 <code>store1</code> · 비밀번호 <code>Store!2345</code><br>
+      <span class="muted">운영 전 반드시 비밀번호를 변경하세요.</span>
+    </div>
+  </div>
+</section>
+
+<section id="storeApp" class="app-shell" hidden>
+  <div class="app-head">
+    <div>
+      <h1>상점 포털</h1>
+      <div class="sub">주문 채널에서 들어온 배달 콜을 접수하고 중계 현황을 확인합니다.</div>
+    </div>
+    <div class="who">
+      <span class="chip brand" id="storeNameChip">-</span>
+      <span class="chip" id="storeCodeChip">-</span>
+      <span class="chip" id="storeDistrictChip">-</span>
+      <button class="btn btn-sm" type="button" id="storeLogout">로그아웃</button>
+    </div>
+  </div>
+
+  <div class="kpi-grid" id="storeKpis">
+    <div class="kpi"><div class="k">진행 중</div><div class="v" id="kpiActive">0</div><div class="s">접수·배차요청·배차완료·픽업</div></div>
+    <div class="kpi"><div class="k">완료</div><div class="v" id="kpiCompleted">0</div><div class="s">배달 완료 건</div></div>
+    <div class="kpi"><div class="k">취소 · 실패</div><div class="v" id="kpiCanceled">0</div><div class="s">취소·실패 건</div></div>
+    <div class="kpi"><div class="k">완료 배달료 합계</div><div class="v" id="kpiFee">0원</div><div class="s">완료 건 기준</div></div>
+  </div>
+
+  <div id="storeTabs">
+    <nav class="tabs" role="tablist">
+      <button class="tab on" type="button" data-tab="new">＋ 새 배달 접수</button>
+      <button class="tab" type="button" data-tab="orders">주문 현황</button>
+      <button class="tab" type="button" data-tab="api">API 키 · 연동</button>
+    </nav>
+
+    <div class="tab-panel" data-panel="new" style="margin-top:16px">
+      <div class="two-col">
+        <div class="card">
+          <div class="card-head"><h3>배달 접수</h3><span class="chip">자동 라우팅 → 협력사 오퍼</span></div>
+          <div class="card-body">
+            <form id="orderForm" autocomplete="off">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="ofChannel">주문 채널</label>
+                  <select class="input" id="ofChannel" name="channel">
+                    <option value="baemin">배민</option>
+                    <option value="coupangeats">쿠팡이츠</option>
+                    <option value="yogiyo">요기요</option>
+                    <option value="ddangyo">땡겨요</option>
+                    <option value="phone">전화</option>
+                    <option value="direct" selected>자체</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="ofPayment">결제 방식</label>
+                  <select class="input" id="ofPayment" name="paymentMethod">
+                    <option value="prepaid">선불</option>
+                    <option value="cod">착불</option>
+                    <option value="account">계좌이체</option>
+                  </select>
+                </div>
+                <div class="field full">
+                  <label for="ofPickup">픽업 주소 <span class="hint">(권역은 픽업 주소로 판별됩니다)</span></label>
+                  <input class="input" id="ofPickup" name="pickupAddress" type="text" placeholder="예: 서울 서대문구 연세로 10" required>
+                </div>
+                <div class="field">
+                  <label for="ofPickupDetail">픽업 상세</label>
+                  <input class="input" id="ofPickupDetail" name="pickupDetail" type="text" placeholder="예: 1층 상호명">
+                </div>
+                <div class="field">
+                  <label for="ofPickupContact">픽업 연락처</label>
+                  <input class="input" id="ofPickupContact" name="pickupContact" type="text" placeholder="010-0000-0000">
+                </div>
+                <div class="field full">
+                  <label for="ofDrop">도착지 주소</label>
+                  <input class="input" id="ofDrop" name="dropAddress" type="text" placeholder="예: 서울 마포구 월드컵북로 400" required>
+                </div>
+                <div class="field">
+                  <label for="ofDropDetail">도착지 상세</label>
+                  <input class="input" id="ofDropDetail" name="dropDetail" type="text" placeholder="예: 101동 1503호">
+                </div>
+                <div class="field">
+                  <label for="ofDropContact">수령인 연락처</label>
+                  <input class="input" id="ofDropContact" name="dropContact" type="text" placeholder="010-0000-0000">
+                </div>
+                <div class="field">
+                  <label for="ofDistance">거리 (km)</label>
+                  <input class="input" id="ofDistance" name="distanceKm" type="number" step="0.1" min="0" max="100" placeholder="2.4">
+                  <span class="hint" id="ofFeeHint">거리를 입력하면 예상 배달료가 자동 계산됩니다.</span>
+                </div>
+                <div class="field">
+                  <label for="ofFee">배달료 (원)</label>
+                  <input class="input" id="ofFee" name="fee" type="number" step="100" min="0" max="1000000" placeholder="자동 계산">
+                </div>
+                <div class="field full">
+                  <label for="ofMemo">요청 메모</label>
+                  <textarea class="input" id="ofMemo" name="memo" placeholder="예: 문 앞에 두고 벨 눌러주세요"></textarea>
+                </div>
+              </div>
+              <div class="form-error" id="orderFormError"></div>
+              <div class="row-between" style="margin-top:6px">
+                <span class="small muted">접수 즉시 1순위 협력사에 배차 요청이 전송됩니다.</span>
+                <button class="btn btn-primary btn-lg" type="submit" id="orderSubmitBtn">중계 접수하기</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <div class="sticky-side stack">
+          <div class="card card-pad">
+            <h3 style="font-size:15px;font-weight:780">📌 접수 안내</h3>
+            <ul class="small" style="color:var(--text-2);padding-left:18px;margin:10px 0 0;line-height:1.8">
+              <li>기본 권역: <strong id="storeCoverage">용산·마포·서대문·중구</strong></li>
+              <li>기본 배달료 <strong id="storeBaseFee">10,000원</strong> (2km 포함), 추가 <strong id="storeExtraFee">100원 / 100m</strong></li>
+              <li>중계 수수료율 <strong id="storeRelayRate">10%</strong> — 완료 시 자동 집계</li>
+              <li>미수락 시 <strong id="storeTimeout">90초</strong> 뒤 다음 협력사로 자동 전환</li>
+            </ul>
+          </div>
+          <div class="card card-pad">
+            <h3 style="font-size:15px;font-weight:780">🔗 자동 라우팅</h3>
+            <p class="small muted" style="margin-top:8px">상점별 주·예비 협력사 매핑과 권역·최소 배달료 조건에 따라 자동으로 배차 요청 협력사를 선택합니다. 거절·미응답 시 다음 후보 협력사로 자동 전환됩니다.</p>
+            <p class="small muted" style="margin-top:8px">라우팅 규칙은 관리자 센터에서 설정합니다.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-panel" data-panel="orders" style="margin-top:16px" hidden>
+      <div class="toolbar" style="margin-bottom:12px">
+        <div class="pill-tabs" id="storeStatusFilter">
+          <button class="pill on" type="button" data-filter="">전체</button>
+          <button class="pill" type="button" data-filter="ACTIVE">진행 중</button>
+          <button class="pill" type="button" data-filter="COMPLETED">완료</button>
+          <button class="pill" type="button" data-filter="ENDED">취소·실패</button>
+        </div>
+        <span class="spacer"></span>
+        <span class="chip live">자동 갱신</span>
+        <button class="btn btn-sm" type="button" id="storeRefreshBtn">↻ 새로고침</button>
+      </div>
+      <div id="storeOrderList"><div class="card table-empty">불러오는 중…</div></div>
+    </div>
+
+    <div class="tab-panel" data-panel="api" style="margin-top:16px" hidden>
+      <div class="stack">
+        <div class="card">
+          <div class="card-head"><h3>상점 API 키</h3><span class="chip">해시 저장 · 발급 시 1회 표시</span></div>
+          <div class="card-body">
+            <div class="notice info" style="margin-bottom:12px">
+              API 키는 <strong>관리자 센터 → 상점 관리 → API 키 재발급</strong>에서 발급·재발급합니다. 발급 직후 전체 키가 한 번만 표시되며 서버에는 해시만 저장됩니다.
+            </div>
+            <div class="table-wrap"><table class="table" id="storeKeyTable">
+              <thead><tr><th>라벨</th><th>키 접두사</th><th>상태</th><th>발급 시각</th><th>마지막 사용</th></tr></thead>
+              <tbody><tr><td colspan="5" class="table-empty">불러오는 중…</td></tr></tbody>
+            </table></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>표준 API로 접수하기</h3><a class="btn btn-sm" href="/api-docs">전체 API 문서 →</a></div>
+          <div class="card-body">
+            <p class="small muted" style="margin-bottom:8px">상점 API 키(<code class="inline">X-API-Key</code>)로 외부 주문 채널에서 직접 중계 주문을 접수할 수 있습니다. <code class="inline">orderAgencyOrderId</code>는 멱등성 키로 사용합니다.</p>
+            <div class="code-block"><button type="button" class="copy-btn">복사</button>curl -X POST https://byulbyul-relay.onrender.com/api/v1/orders \
+  -H 'Content-Type: application/json' \
+  -H 'X-API-Key: bbr_sk_...' \
+  -d '{
+    "orderAgencyOrderId": "MYSHOP-0001",
+    "orderChannel": "baemin",
+    "pickup": {"address": "서울 서대문구 연세로 10", "detail": "1층"},
+    "drop": {"address": "서울 마포구 월드컵북로 400", "detail": "101동 1503호"},
+    "distanceKm": 2.4,
+    "paymentMethod": "prepaid",
+    "memo": "문 앞에 두고 벨"
+  }'</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/store.js?v=1"></script>
+{% endblock %}

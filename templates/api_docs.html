@@ -1,0 +1,462 @@
+{% extends "base.html" %}
+{% block title %}API 문서 · 별별딜리버리 서울용산본부 (팀브로){% endblock %}
+
+{% block content %}
+<div class="app-head" style="margin-bottom:18px">
+  <div>
+    <h1>표준 중계 REST API <span class="grad-text">문서</span></h1>
+    <div class="sub">별별딜리버리 서울용산본부 (팀브로) 콜 중계 허브 · Gorela / Foodtech 규격 참고 · v{{ APP_VERSION }} · <a href="/api/v1/openapi.json" target="_blank" rel="noopener">OpenAPI JSON</a></div>
+  </div>
+  <div class="who">
+    <span class="chip brand">Base URL: <code class="mono">/api/v1</code></span>
+    <span class="chip">JSON · UTF-8</span>
+  </div>
+</div>
+
+<div class="docs-layout">
+  <nav class="docs-nav" aria-label="문서 목차">
+    <a href="#overview">개요</a>
+    <a href="#auth">인증 &amp; 서명</a>
+    <a href="#statuses">주문 상태값</a>
+    <a href="#ep-possible">배달 가능 조회</a>
+    <a href="#ep-create">주문 접수</a>
+    <a href="#ep-list">주문 조회</a>
+    <a href="#ep-cancel">주문 취소</a>
+    <a href="#ep-events">상태 콜백 이벤트</a>
+    <a href="#ep-simulate">샌드박스 시뮬레이터</a>
+    <a href="#platform-webhooks">배달플랫폼 웹훅 (4종)</a>
+    <a href="#webhook">아웃바운드 웹훅</a>
+    <a href="#example">전체 흐름 예제</a>
+  </nav>
+
+  <div>
+    <section class="doc-section" id="overview">
+      <h2>개요</h2>
+      <p class="muted" style="font-size:14px">모든 API는 JSON 요청·응답을 사용하며 성공 시 <code class="inline">"ok": true</code>를 포함합니다. 오류 시 HTTP 상태 코드와 함께 <code class="inline">{"ok": false, "error": "...", "message": "..."}</code>를 반환합니다.</p>
+      <div class="grid grid-2" style="margin-top:14px">
+        <div class="card card-pad">
+          <h3 style="font-size:15px;font-weight:750">상점 API 키 (<code class="inline">X-API-Key</code>)</h3>
+          <p class="small muted" style="margin-top:6px">관리자 센터 → 상점 관리 → <strong>API 키 재발급</strong>에서 발급합니다. 형식 <code class="inline">bbr_sk_…</code>, 서버에는 SHA-256 해시만 저장되며 발급 시 1회만 표시됩니다.</p>
+        </div>
+        <div class="card card-pad">
+          <h3 style="font-size:15px;font-weight:750">협력사 API 키 (<code class="inline">X-API-Key</code>)</h3>
+          <p class="small muted" style="margin-top:6px">관리자 센터 또는 협력사 포털에서 발급합니다. 형식 <code class="inline">bbr_ak_…</code>, 상태 콜백 이벤트(<code class="inline">/events</code>)와 시뮬레이터에서 사용합니다.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="doc-section" id="auth">
+      <h2>인증 &amp; 서명</h2>
+      <h3>1) API 키 헤더</h3>
+      <div class="code-block"><button type="button" class="copy-btn" data-copy-text="X-API-Key: bbr_sk_xxxxxxxx_xxxxxxxxxxxxxxxxxxxxxxxx">복사</button>X-API-Key: bbr_sk_xxxxxxxx_xxxxxxxxxxxxxxxxxxxxxxxx</div>
+      <p class="small muted" style="margin-top:8px">키가 없거나 폐기된 키면 <strong>401</strong>, 다른 주체(상점↔협력사)의 키를 쓰면 <strong>403</strong>을 반환합니다.</p>
+
+      <h3>2) HMAC-SHA256 서명 (<code class="inline">X-Relay-Signature</code>)</h3>
+      <p style="font-size:14px;color:var(--text-2)">아웃바운드 웹훅은 협력사의 <strong>웹훅 시크릿</strong>으로 요청 본문 원문(바이트)을 서명해 <code class="inline">X-Relay-Signature: sha256=&lt;hex&gt;</code> 헤더를 첨부합니다. 협력사가 보내는 상태 콜백도 같은 서명 헤더로 인증할 수 있습니다 (API 키 대신 <code class="inline">X-Relay-Signature</code> + 본문의 <code class="inline">agencyCode</code> 또는 현재 요청 협력사 시크릿 사용).</p>
+      <div class="code-block"><button type="button" class="copy-btn" data-copy-text="import hmac, hashlib, json
+
+body = json.dumps(payload, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+signature = 'sha256=' + hmac.new(secret.encode('utf-8'), body, hashlib.sha256).hexdigest()
+# 서명 검증 (수신 측)
+expected = 'sha256=' + hmac.new(secret.encode('utf-8'), raw_body, hashlib.sha256).hexdigest()
+assert hmac.compare_digest(expected, request.headers['X-Relay-Signature'])">복사</button>import hmac, hashlib, json
+
+body = json.dumps(payload, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+signature = 'sha256=' + hmac.new(secret.encode('utf-8'), body, hashlib.sha256).hexdigest()
+# 서명 검증 (수신 측)
+expected = 'sha256=' + hmac.new(secret.encode('utf-8'), raw_body, hashlib.sha256).hexdigest()
+assert hmac.compare_digest(expected, request.headers['X-Relay-Signature'])</div>
+    </section>
+
+    <section class="doc-section" id="statuses">
+      <h2>주문 상태값</h2>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>코드</th><th>한글</th><th>의미</th><th>주요 이벤트</th></tr></thead>
+          <tbody>
+            <tr><td><code>RECEIVED</code></td><td>접수</td><td>주문이 접수되어 자동 라우팅이 시작됨</td><td>RECEIVED</td></tr>
+            <tr><td><code>OFFERED</code></td><td>배차요청</td><td>현재 협력사에 수락을 요청한 상태 (타임아웃 시 자동 전환)</td><td>OFFERED</td></tr>
+            <tr><td><code>ACCEPTED</code></td><td>배차완료</td><td>협력사가 수락 배차를 확정함</td><td>DISPATCHED</td></tr>
+            <tr><td><code>PICKED_UP</code></td><td>픽업</td><td>기사가 픽업을 완료함</td><td>PICKED_UP</td></tr>
+            <tr><td><code>COMPLETED</code></td><td>완료</td><td>배달이 완료됨 (정산 집계 반영)</td><td>COMPLETED</td></tr>
+            <tr><td><code>CANCELED</code></td><td>취소</td><td>상점·협력사·관리자에 의해 취소됨</td><td>CANCELED</td></tr>
+            <tr><td><code>FAILED</code></td><td>실패</td><td>모든 후보 협력사가 거절·시간초과하여 배정 실패</td><td>—</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="doc-section" id="ep-possible">
+      <h2>배달 가능 여부 · 예상 배달료 조회</h2>
+      <div class="endpoint">
+        <div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/v1/delivery-possible</span><span class="chip">상점 API 키</span></div>
+        <div class="endpoint-body">
+          <p>픽업지 권역 서비스 가능 여부, 예상 배달료, 라우팅 가능한 협력사 목록을 반환합니다.</p>
+          <div class="code-block"><button type="button" class="copy-btn" data-copy-text="curl -X POST https://byulbyul-relay.onrender.com/api/v1/delivery-possible \
+  -H 'Content-Type: application/json' \
+  -H 'X-API-Key: bbr_sk_...' \
+  -d '{"pickupAddress":"서울 서대문구 연세로 10","dropAddress":"서울 마포구 월드컵북로 400","distanceKm":2.4}'">복사</button>curl -X POST https://byulbyul-relay.onrender.com/api/v1/delivery-possible \
+  -H 'Content-Type: application/json' \
+  -H 'X-API-Key: bbr_sk_...' \
+  -d '{"pickupAddress":"서울 서대문구 연세로 10","dropAddress":"서울 마포구 월드컵북로 400","distanceKm":2.4}'</div>
+          <p class="small muted" style="margin:10px 0 6px">응답 예시</p>
+          <div class="code-block"><button type="button" class="copy-btn">복사</button>{
+  "ok": true,
+  "possible": true,
+  "district": "서대문구",
+  "inCoverage": true,
+  "coverageDistricts": ["용산구", "마포구", "서대문구", "중구"],
+  "estimatedFee": 10400,
+  "estimatedPickupMinutes": 25,
+  "availableAgencies": [
+    {"code": "bbdl", "name": "자체라이더(별별딜리버리)", "adapterType": "internal", "connected": true},
+    {"code": "barogo", "name": "바로고", "adapterType": "gorela", "connected": false}
+  ]
+}</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="doc-section" id="ep-create">
+      <h2>주문 접수</h2>
+      <div class="endpoint">
+        <div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/v1/orders</span><span class="chip">상점 API 키</span><span class="chip brand">멱등성 지원</span></div>
+        <div class="endpoint-body">
+          <p><code class="inline">orderAgencyOrderId</code>가 멱등성 키입니다. 같은 상점에서 동일한 값으로 다시 요청하면 새 주문을 만들지 않고 기존 주문을 <strong>200 OK</strong>(<code class="inline">idempotentReplay: true</code>)로 반환합니다. 신규 접수는 <strong>201</strong>입니다.</p>
+          <div class="code-block"><button type="button" class="copy-btn" data-copy-text="curl -X POST https://byulbyul-relay.onrender.com/api/v1/orders \
+  -H 'Content-Type: application/json' \
+  -H 'X-API-Key: bbr_sk_...' \
+  -d '{
+    \"orderAgencyOrderId\": \"BAEMIN-20261230-0001\",
+    \"orderChannel\": \"baemin\",
+    \"pickup\": {\"address\": \"서울 서대문구 연세로 10\", \"detail\": \"1층\", \"contact\": \"010-1111-2222\"},
+    \"drop\": {\"address\": \"서울 마포구 월드컵북로 400\", \"detail\": \"101동 1503호\", \"contact\": \"010-3333-4444\"},
+    \"distanceKm\": 2.4,
+    \"fee\": 10400,
+    \"paymentMethod\": \"prepaid\",
+    \"memo\": \"문 앞에 두고 벨 눌러주세요\"
+  }'">복사</button>curl -X POST https://byulbyul-relay.onrender.com/api/v1/orders \
+  -H 'Content-Type: application/json' \
+  -H 'X-API-Key: bbr_sk_...' \
+  -d '{
+    "orderAgencyOrderId": "BAEMIN-20261230-0001",
+    "orderChannel": "baemin",
+    "pickup": {"address": "서울 서대문구 연세로 10", "detail": "1층", "contact": "010-1111-2222"},
+    "drop": {"address": "서울 마포구 월드컵북로 400", "detail": "101동 1503호", "contact": "010-3333-4444"},
+    "distanceKm": 2.4,
+    "fee": 10400,
+    "paymentMethod": "prepaid",
+    "memo": "문 앞에 두고 벨 눌러주세요"
+  }'</div>
+          <p class="small muted" style="margin:12px 0 6px">요청 필드</p>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>필드</th><th>타입</th><th>필수</th><th>설명</th></tr></thead>
+              <tbody>
+                <tr><td><code>orderAgencyOrderId</code></td><td>string</td><td>권장</td><td>상점 측 주문번호(멱등성 키, 최대 120자)</td></tr>
+                <tr><td><code>orderChannel</code></td><td>string</td><td>선택</td><td><code>baemin</code>·<code>coupangeats</code>·<code>yogiyo</code>·<code>ddangyo</code>·<code>phone</code>·<code>direct</code> (기본 direct)</td></tr>
+                <tr><td><code>pickup.address</code></td><td>string</td><td>필수</td><td>픽업 주소 (권역 자동 판별)</td></tr>
+                <tr><td><code>drop.address</code></td><td>string</td><td>필수</td><td>도착지 주소</td></tr>
+                <tr><td><code>distanceKm</code></td><td>number</td><td>선택</td><td>거리(km). <code>fee</code> 미입력 시 예상 배달료 자동 계산</td></tr>
+                <tr><td><code>fee</code></td><td>integer</td><td>선택</td><td>배달료(원). 중계 수수료는 설정 요율로 자동 계산</td></tr>
+                <tr><td><code>paymentMethod</code></td><td>string</td><td>선택</td><td><code>prepaid</code>(선불)·<code>cod</code>(착불)·<code>account</code>(계좌이체)</td></tr>
+                <tr><td><code>memo</code></td><td>string</td><td>선택</td><td>요청 메모</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="small muted" style="margin:12px 0 6px">응답 예시 (201 Created)</p>
+          <div class="code-block"><button type="button" class="copy-btn">복사</button>{
+  "ok": true,
+  "idempotentReplay": false,
+  "order": {
+    "orderId": "RLY-261230-0001",
+    "orderAgencyOrderId": "BAEMIN-20261230-0001",
+    "status": "OFFERED",
+    "statusLabel": "배차요청",
+    "channel": "baemin", "channelLabel": "배민",
+    "deliveryFee": 10400, "relayFee": 1040,
+    "district": "서대문구",
+    "offeredAgency": {"code": "bbdl", "name": "자체라이더(별별딜리버리)", "connected": true},
+    "attemptCount": 1,
+    "expectedPickupAt": "2026-12-30T09:05:00Z",
+    "createdAt": "2026-12-30T08:40:00Z"
+  }
+}</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="doc-section" id="ep-list">
+      <h2>주문 조회</h2>
+      <div class="endpoint">
+        <div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/v1/orders</span><span class="chip">상점·협력사 API 키</span></div>
+        <div class="endpoint-body">
+          <p>쿼리 파라미터 <code class="inline">status</code>(선택)로 상태 필터링. 상점 키는 자사 주문만, 협력사 키는 자신에게 요청·배정·시도된 주문만 반환합니다.</p>
+          <div class="code-block"><button type="button" class="copy-btn" data-copy-text="curl 'https://byulbyul-relay.onrender.com/api/v1/orders?status=OFFERED' -H 'X-API-Key: bbr_ak_...'">복사</button>curl 'https://byulbyul-relay.onrender.com/api/v1/orders?status=OFFERED' -H 'X-API-Key: bbr_ak_...'</div>
+        </div>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-head"><span class="method get">GET</span><span class="endpoint-path">/api/v1/orders/{order_id}</span><span class="chip">상점·협력사 API 키</span></div>
+        <div class="endpoint-body">
+          <p>주문 단건 조회. <code class="inline">{order_id}</code>에는 공개 주문번호(<code class="inline">RLY-…</code>), 내부 숫자 ID, 또는 상점의 <code class="inline">orderAgencyOrderId</code>를 사용할 수 있습니다. 타임라인(<code class="inline">timeline</code>), 배차 시도 이력(<code class="inline">attempts</code>), 웹훅 전달 이력(<code class="inline">webhooks</code>)이 함께 반환됩니다.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="doc-section" id="ep-cancel">
+      <h2>주문 취소</h2>
+      <div class="endpoint">
+        <div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/v1/orders/{order_id}/cancel</span><span class="chip">상점 API 키</span></div>
+        <div class="endpoint-body">
+          <p>픽업 이전 주문을 취소합니다. 담당 협력사가 있으면 <code class="inline">order.canceled</code> 웹훅이 발송됩니다. 요청 본문: <code class="inline">{"reason": "고객 주문 취소"}</code> (선택)</p>
+          <div class="code-block"><button type="button" class="copy-btn" data-copy-text="curl -X POST https://byulbyul-relay.onrender.com/api/v1/orders/RLY-261230-0001/cancel \
+  -H 'Content-Type: application/json' -H 'X-API-Key: bbr_sk_...' \
+  -d '{\"reason\": \"고객 주문 취소\"}'">복사</button>curl -X POST https://byulbyul-relay.onrender.com/api/v1/orders/RLY-261230-0001/cancel \
+  -H 'Content-Type: application/json' -H 'X-API-Key: bbr_sk_...' \
+  -d '{"reason": "고객 주문 취소"}'</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="doc-section" id="ep-events">
+      <h2>협력사 상태 콜백 이벤트</h2>
+      <div class="endpoint">
+        <div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/v1/orders/{order_id}/events</span><span class="chip">협력사 API 키 또는 X-Relay-Signature</span></div>
+        <div class="endpoint-body">
+          <p>협력사의 상태 변화를 허브에 반영합니다. 반영 즉시 상점 포털·관리자 관제 보드·정산에 반영됩니다.</p>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>event</th><th>전이</th><th>허용 상태</th></tr></thead>
+              <tbody>
+                <tr><td><code>DISPATCHED</code></td><td>OFFERED → ACCEPTED (배차완료)</td><td>현재 이 협력사에 배차요청 중</td></tr>
+                <tr><td><code>PICKED_UP</code></td><td>ACCEPTED → PICKED_UP (픽업)</td><td>담당 협력사</td></tr>
+                <tr><td><code>COMPLETED</code></td><td>PICKED_UP → COMPLETED (완료)</td><td>담당 협력사</td></tr>
+                <tr><td><code>REJECTED</code></td><td>거절 → 다음 협력사 자동 전환(또는 FAILED)</td><td>현재 이 협력사에 배차요청 중</td></tr>
+                <tr><td><code>CANCELED</code></td><td>주문 취소</td><td>이 협력사에 요청/배정된 주문</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="small muted" style="margin:10px 0 6px">요청 / 응답 예시</p>
+          <div class="code-block"><button type="button" class="copy-btn" data-copy-text="curl -X POST https://byulbyul-relay.onrender.com/api/v1/orders/RLY-261230-0001/events \
+  -H 'Content-Type: application/json' -H 'X-API-Key: bbr_ak_...' \
+  -d '{\"event\": \"DISPATCHED\", \"message\": \"기사 배정 완료\"}'">복사</button>curl -X POST https://byulbyul-relay.onrender.com/api/v1/orders/RLY-261230-0001/events \
+  -H 'Content-Type: application/json' -H 'X-API-Key: bbr_ak_...' \
+  -d '{"event": "DISPATCHED", "message": "기사 배정 완료"}'</div>
+          <p class="small muted" style="margin:10px 0 6px">이미 반영된 이벤트를 다시 보내면 <code class="inline">unchanged: true</code>와 함께 200을 반환합니다(멱등). 허용되지 않는 전이는 409입니다.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="doc-section" id="ep-simulate">
+      <h2>샌드박스 어댑터 시뮬레이터</h2>
+      <div class="endpoint">
+        <div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/v1/adapters/{agency_code}/simulate</span><span class="chip">관리자 세션 또는 해당 협력사 API 키</span></div>
+        <div class="endpoint-body">
+          <p>실제 외부 API 키 없이 협력사 동작(수락·픽업·완료·거절·취소)을 시뮬레이션합니다. <code class="inline">event</code>를 생략하면 현재 주문 상태에서 자연스러운 다음 단계(DISPATCHED → PICKED_UP → COMPLETED)를 자동 선택합니다.</p>
+          <div class="code-block"><button type="button" class="copy-btn" data-copy-text="# 자동 다음 단계 진행
+curl -X POST https://byulbyul-relay.onrender.com/api/v1/adapters/barogo/simulate \
+  -H 'Content-Type: application/json' -H 'X-API-Key: bbr_ak_...' \
+  -d '{\"orderId\": \"RLY-261230-0001\"}'
+
+# 특정 이벤트 지정 (예: 1순위 협력사 거절 → 다음 협력사 자동 전환 확인)
+curl -X POST https://byulbyul-relay.onrender.com/api/v1/adapters/bbdl/simulate \
+  -H 'Content-Type: application/json' -H 'X-API-Key: bbr_ak_...' \
+  -d '{\"orderId\": \"RLY-261230-0001\", \"event\": \"REJECTED\"}'">복사</button># 자동 다음 단계 진행
+curl -X POST https://byulbyul-relay.onrender.com/api/v1/adapters/barogo/simulate \
+  -H 'Content-Type: application/json' -H 'X-API-Key: bbr_ak_...' \
+  -d '{"orderId": "RLY-261230-0001"}'
+
+# 특정 이벤트 지정 (예: 1순위 협력사 거절 → 다음 협력사 자동 전환 확인)
+curl -X POST https://byulbyul-relay.onrender.com/api/v1/adapters/bbdl/simulate \
+  -H 'Content-Type: application/json' -H 'X-API-Key: bbr_ak_...' \
+  -d '{"orderId": "RLY-261230-0001", "event": "REJECTED"}'</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="doc-section" id="platform-webhooks">
+      <h2>배달플랫폼 인바운드 주문 웹훅 (배달의민족 · 쿠팡이츠 · 요기요 · 땡겨요)</h2>
+      <div class="notice warn" style="margin-bottom:12px">
+        <strong>테스트/미연동 안내</strong> — 4개 플랫폼 모두 공식 제휴 API 계약·파트너 키가 등록되기 전까지 <strong>테스트/미연동 (공식 제휴 API 키 필요)</strong> 상태입니다.
+        아래 웹훅 규격으로 실제 주문을 수신할 수 있으며, 관리자 센터 → <strong>배달플랫폼 연동</strong>에서 상점 매핑·시크릿·웹훅 URL을 설정하고 <strong>테스트 주문 수신</strong>으로 전체 흐름을 미리 검증할 수 있습니다.
+      </div>
+      <div class="table-wrap" style="margin-bottom:12px">
+        <table class="table">
+          <thead><tr><th>플랫폼</th><th>웹훅 엔드포인트</th><th>채널 코드</th><th>상태</th></tr></thead>
+          <tbody>
+            <tr><td><span class="badge ch-baemin">배민</span> 배달의민족</td><td><code>POST /api/v1/webhooks/baemin</code></td><td><code>baemin</code></td><td>테스트/미연동 (공식 제휴 API 키 필요)</td></tr>
+            <tr><td><span class="badge ch-coupangeats">쿠팡이츠</span> 쿠팡이츠</td><td><code>POST /api/v1/webhooks/coupangeats</code></td><td><code>coupangeats</code></td><td>테스트/미연동 (공식 제휴 API 키 필요)</td></tr>
+            <tr><td><span class="badge ch-yogiyo">요기요</span> 요기요</td><td><code>POST /api/v1/webhooks/yogiyo</code></td><td><code>yogiyo</code></td><td>테스트/미연동 (공식 제휴 API 키 필요)</td></tr>
+            <tr><td><span class="badge ch-ddangyo">땡겨요</span> 땡겨요</td><td><code>POST /api/v1/webhooks/ddangyo</code></td><td><code>ddangyo</code></td><td>테스트/미연동 (공식 제휴 API 키 필요)</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>공통 인증 (둘 중 하나)</h3>
+      <div class="code-block"><button type="button" class="copy-btn">복사</button># 1) HMAC-SHA256 서명 (권장)
+X-Platform-Signature: sha256=&lt;hex(HMAC-SHA256(요청 본문 원문, 웹훅 시크릿))&gt;
+
+# 2) 시크릿 토큰
+X-API-Key: bbr_wh_xxxxxxxxxxxxxxxx
+Authorization: Bearer bbr_wh_xxxxxxxxxxxxxxxx</div>
+      <p class="small muted" style="margin-top:8px">시크릿·API 키가 없거나 검증 실패 시 <strong>401</strong>, 비활성화된 매핑이면 <strong>403</strong>, 본문의 매장 ID(merchantId)가 해당 매핑과 다르면 <strong>403</strong>을 반환합니다.
+      같은 플랫폼 주문번호(orderId 등)로 재전송하면 새 주문을 만들지 않고 기존 주문을 <strong>200 OK</strong>(<code>idempotentReplay: true</code>)로 반환합니다. 신규 접수는 <strong>201</strong>이며 자동 라우팅으로 1순위 협력사에 <code>OFFERED</code> 됩니다.</p>
+
+      <h3>플랫폼별 샘플 페이로드</h3>
+      <p class="small muted">아래 필드명은 예시이며, 정규화기가 각 플랫폼의 일반적 필드 변형(중첩/평탄, snake_case/camelCase, orderId·order_id·orderNo·orderCode 등)을 자동 인식합니다.</p>
+
+      <div class="endpoint">
+        <div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/v1/webhooks/baemin</span><span class="badge ch-baemin">배민</span><span class="chip">배달의민족</span></div>
+        <div class="endpoint-body">
+          <div class="code-block"><button type="button" class="copy-btn">복사</button>{
+  "orderId": "BM-261230-0001",
+  "merchantId": "BM-S101",
+  "status": "ORDER_RECEIVED",
+  "delivery": {
+    "pickupAddress": "서울 서대문구 연세로 10",
+    "pickupDetail": "1층",
+    "pickupPhone": "02-0000-0001",
+    "dropAddress": "서울 마포구 월드컵북로 400",
+    "dropDetail": "101동 1503호",
+    "dropPhone": "010-1111-2222",
+    "distanceKm": 2.4,
+    "deliveryFee": 10400,
+    "paymentMethod": "prepaid"
+  },
+  "items": [{"name": "대표메뉴", "qty": 1, "price": 18000}],
+  "totalAmount": 18000,
+  "memo": "문 앞에 두고 벨 눌러주세요"
+}</div>
+        </div>
+      </div>
+
+      <div class="endpoint">
+        <div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/v1/webhooks/coupangeats</span><span class="badge ch-coupangeats">쿠팡이츠</span><span class="chip">쿠팡이츠</span></div>
+        <div class="endpoint-body">
+          <div class="code-block"><button type="button" class="copy-btn">복사</button>{
+  "order_id": "CE-261230-0001",
+  "store_id": "CE-2001",
+  "pickup_address": "서울 마포구 월드컵북로 100",
+  "pickup_detail": "1층",
+  "dropoff_address": "서울 서대문구 연세로 50",
+  "dropoff_detail": "101동 1503호",
+  "customer_phone": "010-1111-2222",
+  "distance_km": 2.1,
+  "delivery_fee": 10400,
+  "payment_method": "prepaid",
+  "items": [{"title": "초밥 세트", "quantity": 1, "unit_price": 25000}],
+  "total_items_amount": 25000,
+  "request_note": "문 앞에 두고 벨 눌러주세요"
+}</div>
+        </div>
+      </div>
+
+      <div class="endpoint">
+        <div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/v1/webhooks/yogiyo</span><span class="badge ch-yogiyo">요기요</span><span class="chip">요기요</span></div>
+        <div class="endpoint-body">
+          <div class="code-block"><button type="button" class="copy-btn">복사</button>{
+  "orderNo": "YG-261230-0001",
+  "merchant": {"id": "YG-3001"},
+  "pickup": {"address": "서울 용산구 한강대로 20", "detail": "1층", "phone": "02-0000-0003"},
+  "dropoff": {"address": "서울 중구 세종대로 110", "detail": "5층", "phone": "010-2222-3333"},
+  "distanceKm": 1.8,
+  "charge": {"deliveryFee": 10400},
+  "orderItems": [{"name": "피자", "quantity": 1, "price": 21000}],
+  "totalPrice": 21000,
+  "customerRequest": "문 앞에 두고 벨 눌러주세요"
+}</div>
+        </div>
+      </div>
+
+      <div class="endpoint">
+        <div class="endpoint-head"><span class="method post">POST</span><span class="endpoint-path">/api/v1/webhooks/ddangyo</span><span class="badge ch-ddangyo">땡겨요</span><span class="chip">땡겨요</span></div>
+        <div class="endpoint-body">
+          <div class="code-block"><button type="button" class="copy-btn">복사</button>{
+  "orderCode": "DD-261230-0001",
+  "merchantCode": "DD-4001",
+  "pickupAddr": "서울 서대문구 북아현로 1",
+  "pickupDetail": "1층",
+  "pickupTel": "02-0000-0001",
+  "dropAddr": "서울 마포구 월드컵북로 400",
+  "dropDetail": "101동 1503호",
+  "dropTel": "010-3333-4444",
+  "distance": 3.0,
+  "fee": 10400,
+  "payment": "prepaid",
+  "items": [{"name": "족발", "count": 1, "amount": 32000}],
+  "total": 32000,
+  "message": "문 앞에 두고 벨 눌러주세요"
+}</div>
+        </div>
+      </div>
+
+      <h3>정규화 결과 (공통 주문 스키마)</h3>
+      <div class="code-block"><button type="button" class="copy-btn">복사</button>{
+  "orderId": "RLY-261230-0001",
+  "orderAgencyOrderId": "baemin:BM-261230-0001",
+  "channel": "baemin",
+  "status": "OFFERED",
+  "deliveryFee": 10400,
+  "relayFee": 1040,
+  "itemsAmount": 18000,
+  "itemsSummary": "대표메뉴 x1",
+  "offeredAgency": {"code": "bbdl", "name": "자체라이더(별별딜리버리)"}
+}</div>
+      <p class="small muted" style="margin-top:8px">관리자 센터 → 배달플랫폼 연동 → 각 플랫폼 카드의 <strong>테스트 주문 수신</strong> 버튼을 누르면 플랫폼 네이티브 샘플 → 정규화 → 자동 라우팅 → 협력사 배차 → 상태 콜백(시뮬레이터)까지 종단간 검증할 수 있습니다.</p>
+    </section>
+
+    <section class="doc-section" id="webhook">
+      <h2>아웃바운드 웹훅</h2>
+      <p style="font-size:14px;color:var(--text-2)">협력사 포털에서 <strong>웹훅 URL</strong>을 등록하고 <strong>웹훅 시크릿</strong>을 발급하면, 허브가 배차요청·취소 이벤트를 JSON POST로 전송합니다. URL이 없으면 <strong>미연동(테스트)</strong>로 기록만 남깁니다.</p>
+      <div class="table-wrap" style="margin-top:10px">
+        <table class="table">
+          <thead><tr><th>헤더</th><th>설명</th></tr></thead>
+          <tbody>
+            <tr><td><code>X-Relay-Event</code></td><td><code>order.offered</code> · <code>order.canceled</code></td></tr>
+            <tr><td><code>X-Relay-Order-Id</code></td><td>공개 주문번호 (예: RLY-261230-0001)</td></tr>
+            <tr><td><code>X-Relay-Timestamp</code></td><td>전송 시각 (UTC ISO-8601)</td></tr>
+            <tr><td><code>X-Relay-Signature</code></td><td><code>sha256=HMAC-SHA256(본문 원문, 협력사 웹훅 시크릿)</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small muted" style="margin:12px 0 6px">페이로드 예시 (order.offered)</p>
+      <div class="code-block"><button type="button" class="copy-btn">복사</button>{
+  "event": "order.offered",
+  "sentAt": "2026-12-30T08:40:00Z",
+  "orderId": "RLY-261230-0001",
+  "orderAgencyOrderId": "BAEMIN-20261230-0001",
+  "status": "OFFERED",
+  "statusLabel": "배차요청",
+  "agency": {"code": "bbdl", "name": "자체라이더(별별딜리버리)"},
+  "store": {"code": "store1", "name": "별별분식 서대문점", "district": "서대문구"},
+  "channel": "baemin",
+  "pickup": {"address": "서울 서대문구 연세로 10", "detail": "1층", "contact": "010-1111-2222"},
+  "drop": {"address": "서울 마포구 월드컵북로 400", "detail": "101동 1503호", "contact": "010-3333-4444"},
+  "deliveryFee": 10400,
+  "relayFee": 1040,
+  "paymentMethod": "prepaid",
+  "distanceKm": 2.4,
+  "memo": "문 앞에 두고 벨 눌러주세요",
+  "attemptCount": 1,
+  "reason": "신규 접수",
+  "attemptNo": 1
+}</div>
+      <p class="small muted" style="margin-top:8px">관리자 센터 → 웹훅 로그에서 전달 상태(성공/실패/미연동)를 확인하고 <strong>재시도</strong>할 수 있습니다. 실패한 전달은 자동 재시도되지 않으므로 로그에서 수동 재시도 또는 협력사 수락/거절 흐름으로 이어가세요.</p>
+    </section>
+
+    <section class="doc-section" id="example">
+      <h2>전체 흐름 예제 (상점 API 키만으로)</h2>
+      <ol style="font-size:14px;color:var(--text-2);padding-left:20px;line-height:1.9">
+        <li>관리자 센터 → 상점 관리 → <strong>API 키 재발급</strong> → <code class="inline">bbr_sk_…</code> 복사 (1회만 표시)</li>
+        <li><code class="inline">POST /api/v1/delivery-possible</code> 로 권역·예상 배달료 확인</li>
+        <li><code class="inline">POST /api/v1/orders</code> 로 주문 접수 → 자동 라우팅으로 1순위 협력사에 <code class="inline">OFFERED</code></li>
+        <li>관리자 센터 → 관제 보드 → 주문 상세 → <strong>시뮬레이터</strong> 버튼으로 DISPATCHED → PICKED_UP → COMPLETED 진행</li>
+        <li><code class="inline">GET /api/v1/orders/{order_id}</code> 로 <code class="inline">COMPLETED</code> 및 타임라인 확인</li>
+        <li>관리자 센터 → 정산·수수료에서 완료 건수·총 배달료·중계 수수료 집계 확인</li>
+      </ol>
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}{% endblock %}

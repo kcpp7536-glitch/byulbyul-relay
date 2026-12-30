@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}별별딜리버리 서울용산본부 (팀브로) · 콜 중계 허브{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <span class="eyebrow">✦ BYEOLBYEOL SEOUL YONGSAN HQ · TEAMBRO RELAY HUB</span>
+  <h1>상점과 배달대행사를 잇는<br><span class="grad-text">별별딜리버리 서울용산본부 (팀브로)</span></h1>
+  <p class="hero-sub">
+    여러 상점(주문채널)의 배달 콜을 여러 배달대행사(협력사)로 자동 라우팅하고,
+    거절·미응답 시 다음 협력사로 자동 전환합니다. 배민·쿠팡이츠·요기요·땡겨요 플랫폼 웹훅, 표준 REST API·HMAC 서명·실시간 관제·정산까지 하나로.
+  </p>
+  <div class="hero-cta">
+    <a class="btn btn-primary btn-lg" href="/admin">관리자 센터 열기</a>
+    <a class="btn btn-lg" href="/store">상점 포털</a>
+    <a class="btn btn-lg" href="/agency">협력사 포털</a>
+    <a class="btn btn-lg" href="/api-docs">API 문서</a>
+  </div>
+</section>
+
+<section class="stat-strip" aria-label="실시간 현황">
+  <div class="stat-card accent"><div class="label">등록 상점 (주문채널)</div><div class="value" id="stStores">-</div><div class="hint">활성 상점 수</div></div>
+  <div class="stat-card"><div class="label">협력 배달대행사</div><div class="value" id="stAgencies">-</div><div class="hint" id="stAgenciesHint">활성 협력사 수</div></div>
+  <div class="stat-card"><div class="label">오늘 접수 / 완료</div><div class="value" id="stToday">-</div><div class="hint">오늘(KST) 접수 건 · 완료 건</div></div>
+  <div class="stat-card"><div class="label">전체 완료율</div><div class="value" id="stRate">-</div><div class="hint">종료 주문 대비 완료 비율</div></div>
+</section>
+
+<section class="section-title" id="roles">
+  <h2>별별딜리버리 서울용산본부 (팀브로) — 한 허브에서 만나는 4개의 관점</h2>
+  <p>역할별 전용 포털에 접속해 바로 사용할 수 있습니다.</p>
+</section>
+<div class="grid grid-4" style="margin-top:18px">
+  <a class="role-card" href="/admin">
+    <span class="role-icon">🛰️</span>
+    <h3>관리자 센터</h3>
+    <p>상점·협력사 관리, 상점↔대행사 매핑·라우팅 규칙, 실시간 중계 관제 보드, 배달플랫폼(배민·쿠팡이츠·요기요·땡겨요) 연동 관리, 웹훅 로그·재시도, 정산·수수료 집계.</p>
+    <span class="go">/admin →</span>
+  </a>
+  <a class="role-card" href="/store">
+    <span class="role-icon">🏪</span>
+    <h3>상점 포털</h3>
+    <p>배민·쿠팡이츠·요기요·땡겨요·전화·자체 채널 콜 접수. 실시간 배달 상태·담당 협력사·예상 픽업 시간 확인, 취소·재접수.</p>
+    <span class="go">/store →</span>
+  </a>
+  <a class="role-card" href="/agency">
+    <span class="role-icon">🛵</span>
+    <h3>협력사 포털</h3>
+    <p>배차 요청 수락·거절(다음 협력사 자동 전환)·픽업·배달완료·취소. 아웃바운드 웹훅 URL·시크릿·API 키 관리.</p>
+    <span class="go">/agency →</span>
+  </a>
+  <a class="role-card" href="/api-docs">
+    <span class="role-icon">🔌</span>
+    <h3>표준 중계 API</h3>
+    <p>Gorela/Foodtech 규격 참고 REST API. 배달 가능 조회, 주문 접수(멱등성), 상태 콜백 이벤트, 샌드박스 시뮬레이터, HMAC 서명.</p>
+    <span class="go">/api-docs →</span>
+  </a>
+</div>
+
+<section class="section-title" id="flow">
+  <h2>중계 흐름 한눈에 보기</h2>
+  <p>접수부터 정산까지, 멈추지 않는 자동 라우팅.</p>
+</section>
+<div class="flow">
+  <div class="flow-step"><span class="n">1</span><strong>접수</strong><span>상점 포털 · API</span></div>
+  <div class="flow-arrow">→</div>
+  <div class="flow-step"><span class="n">2</span><strong>자동 라우팅</strong><span>매핑 우선순위 · 권역 · 최소 배달료</span></div>
+  <div class="flow-arrow">→</div>
+  <div class="flow-step"><span class="n">3</span><strong>배차요청</strong><span>1순위 협력사에 오퍼</span></div>
+  <div class="flow-arrow">→</div>
+  <div class="flow-step"><span class="n">4</span><strong>배차완료 / 거절</strong><span>거절·시간초과 → 다음 협력사 자동 전환</span></div>
+  <div class="flow-arrow">→</div>
+  <div class="flow-step"><span class="n">5</span><strong>픽업 → 완료</strong><span>실시간 상태 동기화</span></div>
+  <div class="flow-arrow">→</div>
+  <div class="flow-step"><span class="n">6</span><strong>정산 집계</strong><span>배달료 · 중계 수수료</span></div>
+</div>
+
+<section class="section-title" id="features">
+  <h2>왜 별별딜리버리 서울용산본부 (팀브로)인가</h2>
+  <p>현장에서 바로 쓰는 실전 기능만 담았습니다.</p>
+</section>
+<div class="grid grid-3" style="margin-top:18px">
+  <div class="feature"><span class="fi">🧭</span><h3>자동 라우팅 & 폴백</h3><p>상점별 주/예비 협력사 매핑, 권역·최소 배달료 조건, 미수락 타임아웃 시 자동으로 다음 협력사로 전환합니다.</p></div>
+  <div class="feature"><span class="fi">🔏</span><h3>HMAC-SHA256 웹훅</h3><p>모든 아웃바운드 콜백에 <code class="inline">X-Relay-Signature</code> 서명을 붙이고, 실패·건너뛴 전달은 로그에서 재시도할 수 있습니다.</p></div>
+  <div class="feature"><span class="fi">🧩</span><h3>어댑터 레이어 & 플랫폼 웹훅</h3><p>자체 라이더(내부), 고릴라(Gorela) 규격, 표준 Webhook 어댑터와 배달의민족·쿠팡이츠·요기요·땡겨요 인바운드 주문 웹훅 규격을 기본 제공합니다.</p></div>
+  <div class="feature"><span class="fi">📡</span><h3>실시간 관제 보드</h3><p>접수→배차요청→배차완료→픽업→완료/취소/실패. 수동 재라우팅, 타임라인, 시도 이력, 샌드박스 시뮬레이터까지.</p></div>
+  <div class="feature"><span class="fi">📊</span><h3>정산 · 수수료 집계</h3><p>협력사별·상점별 완료 건수, 총 배달료, 중계 수수료, 수락률을 기간별로 집계합니다.</p></div>
+  <div class="feature"><span class="fi">🛡️</span><h3>보안 기본값</h3><p>scrypt 비밀번호 해시, HttpOnly 세션 쿠키, CSRF 토큰, API 키 해시 저장(발급 시 1회 표시), CSP·보안 헤더.</p></div>
+</div>
+
+<section class="section-title" id="pricing">
+  <h2>권역과 수수료 기준</h2>
+  <p>별별딜리버리 기본 권역과 중계 수수료 구조입니다.</p>
+</section>
+<div class="card card-pad" style="max-width:980px;margin:16px auto 0">
+  <div class="grid grid-2">
+    <div>
+      <h3 style="font-size:16px;font-weight:780">기본 서비스 권역</h3>
+      <p class="muted small" style="margin-top:6px">서울 <strong>용산구 · 마포구 · 서대문구 · 중구</strong> (그 외 수도권은 협력사 협의)</p>
+      <div class="pricing-box">
+        <div class="pricing-item"><div class="k">기본 배달료 (2km 포함)</div><div class="v" id="prBase">-</div></div>
+        <div class="pricing-item"><div class="k">추가 거리 (100m당)</div><div class="v" id="prExtra">-</div></div>
+      </div>
+    </div>
+    <div>
+      <h3 style="font-size:16px;font-weight:780">중계 수수료</h3>
+      <p class="muted small" style="margin-top:6px">완료 주문의 배달료 기준으로 허브 중계 수수료가 자동 계산됩니다. (관리자 센터에서 조정)</p>
+      <div class="pricing-box">
+        <div class="pricing-item"><div class="k">중계 수수료율</div><div class="v" id="prRelay">-</div></div>
+        <div class="pricing-item"><div class="k">미수락 자동 전환</div><div class="v" id="prTimeout">-</div></div>
+      </div>
+    </div>
+  </div>
+  <hr class="divider">
+  <div class="notice info">
+    <strong>정직한 안내</strong> — 외부 협력사(바로고·생각대로·부릉·딜리온)는 실제 제휴 API 계약과 API 키를 입력하기 전까지 <strong>테스트/미연동</strong> 상태로 표시되며,
+    포털·샌드박스 시뮬레이터로 전체 중계 흐름을 검증할 수 있습니다. 실제 상용 연동에는 각 대행사·플랫폼의 공식 제휴 계약이 필요합니다.
+  </div>
+</div>
+
+<section class="section-title" id="start">
+  <h2>지금 바로 시작하기</h2>
+</section>
+<div class="card card-pad" style="max-width:760px;margin:16px auto 0;text-align:center">
+  <p style="font-size:14px;color:var(--text-2)">데모 계정으로 각 포털을 즉시 체험해 볼 수 있습니다. (운영 전 반드시 비밀번호를 변경하세요.)</p>
+  <div class="grid grid-3" style="margin-top:16px;text-align:left">
+    {% for acc in DEMO_ACCOUNTS %}
+    <div class="card" style="padding:14px">
+      <div class="small muted">{{ acc.label }}</div>
+      <div style="font-weight:800;margin-top:4px">{{ acc.username }}</div>
+      <div class="small mono muted">{{ acc.password }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="hero-cta" style="margin-top:20px">
+    <a class="btn btn-primary" href="/admin">관리자 센터</a>
+    <a class="btn" href="/store">상점 포털</a>
+    <a class="btn" href="/agency">협력사 포털</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/portal.js?v=1"></script>
+{% endblock %}

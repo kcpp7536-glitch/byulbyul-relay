@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ APP_NAME }} · 콜 중계 허브{% endblock %}</title>
+  <meta name="description" content="별별딜리버리 서울용산본부 (팀브로) 콜 중계 허브 — 상점(주문채널)과 배달대행사(협력사)를 잇는 표준 중계·자동 라우팅 플랫폼">
+  <meta name="theme-color" content="#4f46e5">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="{{ APP_SHORT }}">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/static/img/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
+  <link rel="stylesheet" href="/static/css/app.css?v=2">
+  <script src="/static/js/theme.js?v=1"></script>
+</head>
+<body data-page="{{ active }}">
+<header class="topbar">
+  <a class="brand" href="/">
+    <img class="brand-logo" src="/static/img/logo-192.png" alt="별별딜리버리 로고">
+    <span class="brand-text"><strong>별별딜리버리 서울용산본부</strong><span>팀브로 · 콜 중계 허브</span></span>
+  </a>
+  <nav class="nav" id="globalNav" aria-label="주요 메뉴">
+    <a href="/" class="{{ 'on' if active == 'portal' else '' }}">포털</a>
+    <a href="/admin" class="{{ 'on' if active == 'admin' else '' }}">관리자</a>
+    <a href="/store" class="{{ 'on' if active == 'store' else '' }}">상점</a>
+    <a href="/agency" class="{{ 'on' if active == 'agency' else '' }}">협력사</a>
+    <a href="/api-docs" class="{{ 'on' if active == 'api-docs' else '' }}">API 문서</a>
+    <a href="/privacy" class="{{ 'on' if active == 'privacy' else '' }}">개인정보</a>
+  </nav>
+  <div class="topbar-actions">
+    <button class="icon-btn" id="themeToggle" type="button" aria-label="라이트/다크 테마 전환" title="라이트/다크 테마">🌙</button>
+    <button class="icon-btn nav-toggle" id="navToggle" type="button" aria-label="메뉴 열기">☰</button>
+  </div>
+</header>
+
+<main class="page">
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="footer">
+  <div class="footer-inner">
+    <div>
+      <strong>별별딜리버리 서울용산본부 (팀브로)</strong> — 사업자: 별별딜리버리 · 대표 전현철 · 사업자등록번호 120-26-01787 · 서울특별시 서대문구 ·
+      <a href="tel:01075365943">010-7536-5943</a> · <a href="mailto:kcpp7536@gmail.com">kcpp7536@gmail.com</a><br>
+      기본 권역: {{ BUSINESS.areas }} · {{ APP_NAME }} v{{ APP_VERSION }} (BYEOLBYEOL DELIVERY RELAY HUB)
+    </div>
+    <div class="footer-links">
+      <a href="/admin">관리자</a>
+      <a href="/store">상점</a>
+      <a href="/agency">협력사</a>
+      <a href="/api-docs">API 문서</a>
+      <a href="/privacy">개인정보처리방침</a>
+      <a href="/health">상태 확인</a>
+    </div>
+  </div>
+</footer>
+
+<nav class="bottom-nav" aria-label="모바일 하단 메뉴">
+  <a href="/" class="{{ 'on' if active == 'portal' else '' }}"><span>⌂</span>포털</a>
+  <a href="/admin" class="{{ 'on' if active == 'admin' else '' }}"><span>🛰️</span>관리자</a>
+  <a href="/store" class="{{ 'on' if active == 'store' else '' }}"><span>🏪</span>상점</a>
+  <a href="/agency" class="{{ 'on' if active == 'agency' else '' }}"><span>🛵</span>협력사</a>
+  <a href="/api-docs" class="{{ 'on' if active == 'api-docs' else '' }}"><span>🔌</span>API</a>
+</nav>
+
+<div id="toastRoot" class="toast-root" aria-live="polite"></div>
+<div id="modalRoot" class="modal-root" hidden></div>
+<script src="/static/js/common.js?v=1"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>
