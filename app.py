@@ -1720,9 +1720,12 @@ def service_worker():
 def assetlinks():
     path = os.path.join(BASE_DIR, "assetlinks.json")
     if os.path.exists(path):
-        return send_from_directory(BASE_DIR, "assetlinks.json", mimetype="application/json")
-    # PWABuilder 서명 완료 후 실제 SHA-256 지문으로 교체할 자리 (현재는 빈 배열 플레이스홀더)
-    return jsonify([])
+        resp = make_response(send_from_directory(BASE_DIR, "assetlinks.json", mimetype="application/json"))
+    else:
+        # assetlinks.json 파일이 없을 때의 빈 배열 플레이스홀더
+        resp = make_response(jsonify([]))
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
 
 
 @app.get("/health")

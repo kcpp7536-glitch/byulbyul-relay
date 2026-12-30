@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "kr.byulbyul.relay",
+        "sha256_cert_fingerprints": ["59:1D:6A:3D:FA:63:93:DB:29:BD:F4:16:C0:50:C7:42:AA:80:43:F6:52:A6:35:8F:77:B9:99:B4:EB:08:72:B0"]
+      }
+    }]

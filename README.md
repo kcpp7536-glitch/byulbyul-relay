@@ -104,24 +104,25 @@ Flask + SQLite + 표준 REST API(`/api/v1`) + 어댑터/HMAC 웹훅 + PWA(모바
 - **PWA**:
   - `/manifest.json` — `name`: `별별딜리버리 서울용산본부 (팀브로)`, `short_name`: `별별용산 중계`, `start_url`: `/`, `display`: `standalone`, 192×192·512×512 PNG 아이콘, 바로가기 3종
   - `/sw.js` — 서비스 워커(앱 셸 캐시 + 네트워크 우선), `Service-Worker-Allowed: /`, 모든 페이지에서 자동 등록
-  - `/.well-known/assetlinks.json` — 현재 `[]` 플레이스홀더 (PWABuilder로 `.aab` 서명 후 아래처럼 SHA-256 지문 등록)
+  - `/.well-known/assetlinks.json` — `assetlinks.json` 파일을 그대로 서빙 (`kr.byulbyul.relay` · PWABuilder 서명 SHA-256 지문 `59:1D:6A:3D:FA:63:93:DB:29:BD:F4:16:C0:50:C7:42:AA:80:43:F6:52:A6:35:8F:77:B9:99:B4:EB:08:72:B0` 등록 완료)
   - `apple-touch-icon`, `favicon.png`, `theme-color`
 
-### 안드로이드 `.aab` 패키징 절차 (라이브 배포 직후 가능)
+### 안드로이드 `.aab` 패키징 (완료)
 1. https://byulbyul-relay.onrender.com/manifest.json · `/sw.js` · `/health` 정상 확인
-2. PWABuilder → `https://byulbyul-relay.onrender.com` 입력 → Android 패키지 생성 (패키지 ID 예: `kr.byulbyul.relay`, 앱 이름 `별별딜리버리 서울용산본부 (팀브로)`)
-3. 서명 완료 후 PWABuilder가 보여주는 SHA-256 지문을 `assetlinks.json`에 반영:
+2. PWABuilder → `https://byulbyul-relay.onrender.com` 입력 → Google Play 패키지 생성 완료: 패키지 ID `kr.byulbyul.relay`, 앱 이름 `별별딜리버리 서울용산본부 팀브로`(특수문자 불가로 괄호 제외), short name `별별용산 중계`
+3. 산출물 `assetlinks.json`을 이 폴더에 커밋 — 앱이 `/.well-known/assetlinks.json`에서 그대로 서빙 (`Cache-Control: no-cache`)
 ```json
 [{
   "relation": ["delegate_permission/common.handle_all_urls"],
   "target": {
     "namespace": "android_app",
     "package_name": "kr.byulbyul.relay",
-    "sha256_cert_fingerprints": ["<PWABuilder 서명 SHA-256 지문>"]
+    "sha256_cert_fingerprints": ["59:1D:6A:3D:FA:63:93:DB:29:BD:F4:16:C0:50:C7:42:AA:80:43:F6:52:A6:35:8F:77:B9:99:B4:EB:08:72:B0"]
   }
 }]
 ```
-4. `https://byulbyul-relay.onrender.com/.well-known/assetlinks.json` 응답 확인 (파일이 있으면 그대로 서빙, 없으면 `[]`)
+4. Play App Signing을 켜면 Play Console의 앱 서명 키 SHA-256 지문을 `sha256_cert_fingerprints` 배열에 추가한다.
+5. `https://byulbyul-relay.onrender.com/.well-known/assetlinks.json` 응답 확인 (파일이 있으면 그대로 서빙, 없으면 `[]`)
 
 ---
 
