@@ -8,6 +8,7 @@
   async function init() {
     try {
       var me = await App.api('GET', '/api/auth/me');
+      if (me.csrf) App.csrf = me.csrf;  // 다른 역할 세션이 남아 있어도 로그인 CSRF 통과
       if (me.user && me.user.role === 'store') {
         App.csrf = me.csrf; App.user = me.user;
         enterApp(me.user);
