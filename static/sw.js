@@ -1,9 +1,9 @@
 /* 별별딜리버리 서울용산본부 (팀브로) 콜 중계 허브 — Service Worker (PWA) */
-const CACHE_NAME = 'byulbyul-relay-v2';
+const CACHE_NAME = 'byulbyul-relay-v3';
 const SHELL = [
   '/',
   '/manifest.json',
-  '/static/css/app.css?v=2',
+  '/static/css/app.css?v=3',
   '/static/js/theme.js?v=1',
   '/static/js/common.js?v=2',
   '/static/img/logo-192.png',
